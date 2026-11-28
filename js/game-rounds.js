@@ -4267,6 +4267,12 @@ const BALLOON_COLORS = [
 ];
 
 /**
+ * Master speed dial for Balloon Pop: multiplies how fast every balloon rises,
+ * on every level. 1 = normal, 1.5 = 50% faster, 0.5 = half speed.
+ */
+const BALLOON_SPEED_SCALE = 1;
+
+/**
  * Per-level tuning.
  * - colors: how many colors are in the air (target included)
  * - need: balloons to pop for a star
@@ -4538,7 +4544,7 @@ function balloonsRound() {
   const field = extraArea.querySelector('#bl-field');
   balloonState = {
     field, layer: field.querySelector('#bl-layer'), cfg, target,
-    speed: cfg.speed * (hard ? 1.25 : 1),
+    speed: cfg.speed * (hard ? 1.25 : 1) * BALLOON_SPEED_SCALE,
     seq, seqIdx: 0, balloons: [], need, got: 0, wrong: 0, done: false,
     time: 0, spawnIn: cfg.every, raf: null, last: performance.now(), stormTimer: null,
   };
