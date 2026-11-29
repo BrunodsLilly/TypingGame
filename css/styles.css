@@ -178,6 +178,7 @@ body {
 .game-card.wordsearch { border-color: #a3cb38;     } .game-card.wordsearch::before { background: #a3cb38; }
 .game-card.farm { border-color: #d35400;           } .game-card.farm::before { background: #d35400; }
 .game-card.balloons { border-color: #ff4757;       } .game-card.balloons::before { background: #ff4757; }
+.game-card.puzzle { border-color: #0984e3;         } .game-card.puzzle::before { background: #0984e3; }
 
 /* ===== Keycap badges ===== */
 .keycap {
@@ -2061,3 +2062,137 @@ body.kb-open .screen.game-screen { padding-bottom: 240px; }
     animation: blDrop 0.7s linear infinite;
 }
 @keyframes blDrop { from { top: -10%; } to { top: 100%; } }
+
+/* ===== Puzzle Pals (jigsaw) ===== */
+.pz-frame {
+    padding: 10px;
+    border-radius: 22px;
+    background: linear-gradient(160deg, #d9a066 0%, #b97a41 100%);
+    box-shadow: 0 8px 30px rgba(0,0,0,0.4), inset 0 2px 0 rgba(255,255,255,0.35);
+    margin-bottom: 12px;
+}
+.pz-board {
+    display: block;
+    width: min(88vw, 760px, calc((84dvh - 285px) * 4 / 3));
+    min-width: 220px;
+    aspect-ratio: 4 / 3;
+    height: auto;
+    border-radius: 12px;
+    overflow: hidden;
+}
+/* Pieces stay still while building (so neighbors line up); the finished picture comes alive */
+.pz-still *:not(.pz-hole):not(.pz-flash) { animation: none !important; }
+.pz-slot {
+    fill: none;
+    stroke: rgba(74, 44, 29, 0.35);
+    stroke-width: 1.5;
+    stroke-dasharray: 5 4;
+    vector-effect: non-scaling-stroke;
+}
+.pz-seam {
+    fill: none;
+    stroke: rgba(74, 44, 29, 0.3);
+    stroke-width: 1;
+    vector-effect: non-scaling-stroke;
+}
+.pz-hole {
+    fill: #fff;
+    stroke: #ffd32a;
+    stroke-width: 4;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+    animation: pzHole 0.9s ease-in-out infinite alternate;
+}
+@keyframes pzHole {
+    from { fill-opacity: 0.15; stroke-opacity: 0.55; }
+    to   { fill-opacity: 0.6;  stroke-opacity: 1; }
+}
+.pz-flash {
+    fill: #fff;
+    pointer-events: none;
+    animation: pzFlash 0.6s ease-out forwards;
+}
+@keyframes pzFlash { from { fill-opacity: 0.85; } to { fill-opacity: 0; } }
+
+.choices.pz-tray {
+    display: flex;
+    justify-content: center;
+    gap: 12px;
+    max-width: 680px;
+}
+.choice-btn.pz-piece-btn {
+    flex: 0 1 150px;
+    min-width: 0;
+    min-height: 0;
+    padding: 8px 8px 6px;
+    background: rgba(255, 248, 231, 0.12);
+}
+.pz-piece-wrap {
+    width: 100%;
+    height: clamp(64px, 16dvh, 180px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.pz-piece-wrap svg {
+    height: 100%;
+    width: auto;
+    max-width: 100%;
+    overflow: visible;
+}
+.pz-piece-svg { filter: drop-shadow(0 3px 4px rgba(0,0,0,0.45)); }
+.pz-piece-edge {
+    fill: none;
+    stroke: #fff;
+    stroke-width: 2.5;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+}
+.pz-fly {
+    position: fixed;
+    z-index: 80;
+    pointer-events: none;
+    transition: transform 0.45s cubic-bezier(0.3, 1.2, 0.5, 1);
+}
+.pz-fly svg { display: block; width: 100%; height: 100%; overflow: visible; }
+
+/* The finished picture comes alive */
+.pz-frame.pz-alive { animation: pzCheer 0.8s ease-out; }
+@keyframes pzCheer {
+    0% { transform: scale(1); }
+    35% { transform: scale(1.06) rotate(-1deg); }
+    65% { transform: scale(0.98) rotate(1deg); }
+    100% { transform: scale(1); }
+}
+.pz-board .pz-spin, .pz-board .pz-bob, .pz-board .pz-twinkle, .pz-board .pz-drift,
+.pz-board .pz-rise, .pz-board .pz-fall, .pz-board .pz-flap {
+    transform-box: fill-box;
+    transform-origin: center;
+}
+.pz-board .pz-sway { transform-box: fill-box; transform-origin: 50% 100%; }
+.pz-board .pz-flicker { transform-box: fill-box; transform-origin: 50% 0; }
+.pz-board .pz-wave { transform-box: fill-box; transform-origin: 0 50%; }
+.pz-alive .pz-spin    { animation: pzSpin 8s linear infinite; }
+.pz-alive .pz-bob     { animation: pzBob 1.4s ease-in-out infinite alternate; }
+.pz-alive .pz-sway    { animation: pzSway 1.6s ease-in-out infinite alternate; }
+.pz-alive .pz-twinkle { animation: pzTwinkle 0.9s ease-in-out infinite alternate; }
+.pz-alive .pz-drift   { animation: pzDrift 3s ease-in-out infinite alternate; }
+.pz-alive .pz-rise    { animation: pzRise 2s ease-in-out infinite; }
+.pz-alive .pz-fall    { animation: pzFall 2.5s linear infinite; }
+.pz-alive .pz-flicker { animation: pzFlicker 0.18s ease-in-out infinite alternate; }
+.pz-alive .pz-wave    { animation: pzWave 0.5s ease-in-out infinite alternate; }
+.pz-alive .pz-flap    { animation: pzFlap 0.4s ease-in-out infinite alternate; }
+.pz-alive .fa-leg-a, .pz-alive .fa-leg-b { animation: none; }
+@keyframes pzSpin    { to { transform: rotate(360deg); } }
+@keyframes pzBob     { from { transform: translateY(0); } to { transform: translateY(-7px); } }
+@keyframes pzSway    { from { transform: rotate(-6deg); } to { transform: rotate(6deg); } }
+@keyframes pzTwinkle { from { transform: scale(0.6); opacity: 0.5; } to { transform: scale(1.25); opacity: 1; } }
+@keyframes pzDrift   { from { transform: translateX(-6px); } to { transform: translateX(8px); } }
+@keyframes pzRise    { 0% { transform: translateY(0); opacity: 1; } 100% { transform: translateY(-16px); opacity: 0.3; } }
+@keyframes pzFall    { 0% { transform: translateY(-6px); } 100% { transform: translateY(10px); } }
+@keyframes pzFlicker { from { transform: scaleY(0.8); } to { transform: scaleY(1.15); } }
+@keyframes pzWave    { from { transform: skewY(-8deg) scaleX(0.9); } to { transform: skewY(8deg) scaleX(1.05); } }
+@keyframes pzFlap    { from { transform: scaleX(1); } to { transform: scaleX(0.55); } }
+@media (prefers-reduced-motion: reduce) {
+    .pz-alive * { animation: none !important; }
+}
