@@ -16,6 +16,15 @@ npx http-server -p 8766 -c-1
 
 There are no tests, linter, or CI pipeline.
 
+## Offline / iOS Install (PWA)
+
+The game is an installable, offline-capable web app. Host it over HTTPS (e.g. GitHub Pages), open it in Safari, Share → Add to Home Screen, and launch it once while online; after that it runs in airplane mode.
+
+- `sw.js` saves every file in its `APP_FILES` list at install. **When adding a new JS/CSS/image file, add it to `APP_FILES`** or it won't be available offline.
+- Same-origin requests are network-first (3s timeout) with the saved copy as fallback, so deploys show up without bumping a cache version.
+- Wikipedia photos (Korean/Portuguese) are saved the first time they load. The summary JSON is saved only after its thumbnail image is, so offline the game gets either a working photo or no URL (emoji fallback), never a broken image.
+- Service workers only run on HTTPS or `localhost`/`127.0.0.1`.
+
 ## File Structure
 
 ```
@@ -31,6 +40,9 @@ TypingGame/
     game-engine.js      Navigation, state, utils, answer handler, keyboard listener
     game-rounds.js      All game data constants + all round functions + helpers
     progress.js         Progress IIFE (localStorage stats + mistake log) + Progress screen
+  img/icons/            App icons (home screen / manifest)
+  manifest.json         Web app manifest (installable PWA)
+  sw.js                 Service worker — offline support
   CLAUDE.md             This file
 ```
 
