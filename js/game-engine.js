@@ -171,7 +171,7 @@ const GAME_LEVELS = {
         { name: 'Crazy Farm', ptName: 'Fazenda Maluca', desc: 'Speedy look-alike twins!', ptDesc: 'Gêmeos rápidos!', emoji: '🌪️' },
     ],
     balloons: [
-        { name: 'Balloon Party', ptName: 'Festa dos Balões', desc: '3 colors, slow balloons', ptDesc: '3 cores, bem devagar', emoji: '🎈' },
+        { name: 'Balloon Party', ptName: 'Festa dos Balões', desc: 'Just 3 colors', ptDesc: 'Só 3 cores', emoji: '🎈' },
         { name: 'Rainbow Sky', ptName: 'Céu Arco-Íris', desc: 'Lots of colors!', ptDesc: 'Muitas cores!', emoji: '🌈' },
         { name: 'Tricky Twins', ptName: 'Cores Gêmeas', desc: 'Look-alike colors, fast!', ptDesc: 'Cores parecidas, rápido!', emoji: '⚡' },
     ],
@@ -403,6 +403,7 @@ function showLevelPicker(game) {
         html += `<span class="level-info"><span class="level-name">${name}</span><span class="level-desc">${desc}</span></span>`;
         html += `</button>`;
     });
+    if (game === 'balloons' && typeof balloonSpeedPickerHTML === 'function') html += balloonSpeedPickerHTML();
     html += `<div class="level-esc">${keycapHTML('Esc', 'small')} ${lang === 'pt' ? 'Voltar' : 'Back'}</div>`;
     html += '</div>';
 
@@ -428,6 +429,8 @@ function showLevelPicker(game) {
             startGame(game);
         });
     });
+
+    if (game === 'balloons' && typeof balloonRenderSpeedRow === 'function') balloonRenderSpeedRow();
 
     setKeyHint(lang === 'pt' ? 'Aperte 1-' + levels.length + ' para escolher!' : 'Press 1-' + levels.length + ' to pick!');
     keyHintBar.style.display = 'flex';
@@ -763,6 +766,11 @@ document.addEventListener('keydown', (e) => {
             homeScreen.classList.add('active');
             keyHintBar.style.display = 'none';
             startHomeTips();
+            return;
+        }
+        // Balloon Pop's speed setting: ← slower, → faster
+        if (levelPickingGame === 'balloons' && (key === 'arrowleft' || key === 'arrowright')) {
+            balloonNudgeSpeed(key === 'arrowleft' ? -1 : 1);
             return;
         }
         const lvl = parseInt(key) - 1;
