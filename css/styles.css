@@ -1382,6 +1382,47 @@ body.kb-open .screen.game-screen { padding-bottom: 240px; }
     margin-top: 6px;
 }
 
+/* Balloon Pop speed setting (on the level picker) */
+.speed-row {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 8px 6px;
+    border-top: 2px dashed rgba(255,255,255,0.15);
+}
+.speed-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: rgba(255,255,255,0.7);
+}
+.speed-btns { display: flex; gap: 8px; width: 100%; }
+.speed-btn {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: 10px 4px;
+    background: var(--card);
+    border: 3px solid var(--card-light);
+    border-radius: 16px;
+    color: white;
+    cursor: pointer;
+    transition: transform 0.12s, border-color 0.2s;
+}
+.speed-btn:active { transform: scale(0.94); }
+.speed-btn.speed-selected {
+    border-color: #ff4757;
+    box-shadow: 0 0 16px rgba(255, 71, 87, 0.3);
+}
+.speed-emoji { font-size: clamp(1.5rem, 5vw, 2rem); }
+.speed-name { font-size: 0.8rem; font-weight: 700; }
+
 /* Level badge on home cards */
 .card-level-badge {
     font-size: 0.65rem;
