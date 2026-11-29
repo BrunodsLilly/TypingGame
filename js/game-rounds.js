@@ -4267,6 +4267,64 @@ const BALLOON_COLORS = [
 ];
 
 /**
+ * Balloon speed setting, chosen on the Balloon Pop level picker (tap a button
+ * or press ←/→). `scale` multiplies how fast every balloon rises, on every
+ * level. The choice is remembered in localStorage (`balloonSpeed`).
+ * @type {Array<{name: string, ptName: string, emoji: string, scale: number}>}
+ */
+const BALLOON_SPEEDS = [
+  { name: 'Slow', ptName: 'Devagar', emoji: '🐢', scale: 0.6 },
+  { name: 'Normal', ptName: 'Normal', emoji: '🚶', scale: 1 },
+  { name: 'Fast', ptName: 'Rápido', emoji: '🐇', scale: 1.5 },
+  { name: 'Zoom', ptName: 'Super', emoji: '🚀', scale: 2.2 },
+];
+
+/** Index into BALLOON_SPEEDS for the current setting (default: Normal). */
+let balloonSpeedIdx = 1;
+try {
+  const saved = parseInt(localStorage.getItem('balloonSpeed'));
+  if (saved >= 0 && saved < BALLOON_SPEEDS.length) balloonSpeedIdx = saved;
+} catch (_) { /* ignore */ }
+
+/** Sets and saves the balloon speed, then redraws the picker's speed row. */
+function balloonSetSpeed(idx) {
+  balloonSpeedIdx = Math.max(0, Math.min(BALLOON_SPEEDS.length - 1, idx));
+  try { localStorage.setItem('balloonSpeed', String(balloonSpeedIdx)); } catch (_) { /* ignore */ }
+  balloonRenderSpeedRow();
+}
+
+/** ←/→ on the level picker: one step slower/faster. */
+function balloonNudgeSpeed(dir) {
+  const before = balloonSpeedIdx;
+  balloonSetSpeed(balloonSpeedIdx + dir);
+  if (balloonSpeedIdx !== before) Audio_.tap();
+}
+
+/** The picker's speed control (an empty shell; balloonRenderSpeedRow fills it). */
+function balloonSpeedPickerHTML() {
+  return '<div class="speed-row" id="speed-row"></div>';
+}
+
+/** Draws the speed buttons into #speed-row and wires their taps. */
+function balloonRenderSpeedRow() {
+  const row = document.getElementById('speed-row');
+  if (!row) return;
+  const pt = lang === 'pt';
+  let html = `<div class="speed-title">${pt ? 'Velocidade dos balões' : 'Balloon speed'} ${keycapHTML('←', 'small')} ${keycapHTML('→', 'small')}</div><div class="speed-btns">`;
+  BALLOON_SPEEDS.forEach((sp, i) => {
+    html += `<button class="speed-btn${i === balloonSpeedIdx ? ' speed-selected' : ''}" data-speed="${i}">` +
+      `<span class="speed-emoji">${sp.emoji}</span><span class="speed-name">${pt ? sp.ptName : sp.name}</span></button>`;
+  });
+  row.innerHTML = html + '</div>';
+  row.querySelectorAll('.speed-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      Audio_.tap();
+      balloonSetSpeed(parseInt(btn.dataset.speed));
+    });
+  });
+}
+
+/**
  * Per-level tuning.
  * - colors: how many colors are in the air (target included)
  * - need: balloons to pop for a star
@@ -4538,7 +4596,7 @@ function balloonsRound() {
   const field = extraArea.querySelector('#bl-field');
   balloonState = {
     field, layer: field.querySelector('#bl-layer'), cfg, target,
-    speed: cfg.speed * (hard ? 1.25 : 1),
+    speed: cfg.speed * (hard ? 1.25 : 1) * BALLOON_SPEEDS[balloonSpeedIdx].scale,
     seq, seqIdx: 0, balloons: [], need, got: 0, wrong: 0, done: false,
     time: 0, spawnIn: cfg.every, raf: null, last: performance.now(), stormTimer: null,
   };
