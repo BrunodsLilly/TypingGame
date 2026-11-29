@@ -4811,3 +4811,834 @@ function popBalloon(b) {
     }, 1300);
   }
 }
+
+// ============================================
+// Puzzle Pals — jigsaw picture puzzles (key J)
+// ============================================
+//
+// One puzzle is the whole game. A cartoon scene is cut into jigsaw pieces
+// (real tabs and notches); one empty spot sparkles at a time and the tray
+// offers up to 4 of the remaining pieces. Tap the piece (or press its
+// number) that fits the sparkly spot and it flies into place. Stars fill as
+// the picture grows, and the last piece brings the scene to life before the
+// grand finale.
+//
+// Every piece is the same scene SVG drawn through a different viewBox and
+// clipped to its jigsaw outline, so no image slicing is needed. Scene,
+// cut, tab directions, hole order and every tray offer are generated up
+// front inside puzzleRound(), so a seed fully reconstructs the puzzle.
+
+/** Scene canvas size (user units). Every scene is drawn in 400×300. */
+const PZ_W = 400;
+const PZ_H = 300;
+
+/**
+ * Per-level grid and how visible the faint picture guide on the board is
+ * (0 = outlines only).
+ * @type {Array<{cols: number, rows: number, guide: number}>}
+ */
+const PZ_LEVELS = [
+  { cols: 2, rows: 1, guide: 0.4 },
+  { cols: 2, rows: 2, guide: 0.38 },
+  { cols: 3, rows: 2, guide: 0.32 },
+  { cols: 3, rows: 3, guide: 0.18 },
+  { cols: 4, rows: 3, guide: 0 },
+];
+
+/** Jigsaw knob outline as [along, out] pairs in units of the piece size: start, then 4 cubic segments. */
+const PZ_KNOB = [
+  [0.35, 0], [0.39, 0], [0.41, 0.04], [0.38, 0.09],
+  [0.33, 0.17], [0.37, 0.27], [0.5, 0.27],
+  [0.63, 0.27], [0.67, 0.17], [0.62, 0.09],
+  [0.59, 0.04], [0.61, 0], [0.65, 0],
+];
+
+/** @type {object|null} Live puzzle state (null when not playing). */
+let pzState = null;
+
+/** Rounds to one decimal for compact SVG markup. */
+function pzN(n) { return +n.toFixed(1); }
+
+/** Picks a random element. */
+function pzAny(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+
+// ── Scene drawing helpers ──────────────────────────────────────────
+
+/** Places a standalone `<svg viewBox=…>` string into a scene box, optionally mirrored. */
+function pzEmbed(svg, x, y, w, h, flip = false) {
+  const inner = svg.replace('<svg ', `<svg x="${x}" y="${y}" width="${w}" height="${h}" `);
+  return flip ? `<g transform="translate(${2 * x + w} 0) scale(-1 1)">${inner}</g>` : inner;
+}
+
+/** One of Old MacDonald's cartoon animals, tinted. */
+function pzAnimal(name, hex, x, y, w, flip = false) {
+  const kind = FARM_ANIMALS.find(a => a.name === name);
+  return pzEmbed(kind.draw(hex, farmShade(hex, -0.28), farmShade(hex, 0.5)), x, y, w, w * 100 / 120, flip);
+}
+
+/** A random farm color hex. */
+function pzColor() { return pzAny(FARM_COLORS).hex; }
+
+/** A cute face (eyes, smile, cheeks) centered at x,y. */
+function pzFace(x, y, s = 1) {
+  return farmEye(x - 8 * s, y - 3 * s, 0.8 * s) + farmEye(x + 8 * s, y - 3 * s, 0.8 * s) +
+    `<path d="M${pzN(x - 7 * s)} ${pzN(y + 7 * s)} Q${x} ${pzN(y + 14 * s)} ${pzN(x + 7 * s)} ${pzN(y + 7 * s)}" fill="none" stroke="${FARM_OL}" stroke-width="${pzN(2 * s)}" stroke-linecap="round"/>` +
+    `<circle cx="${pzN(x - 14 * s)}" cy="${pzN(y + 6 * s)}" r="${pzN(3.5 * s)}" fill="#ff8fa3" opacity="0.6"/>` +
+    `<circle cx="${pzN(x + 14 * s)}" cy="${pzN(y + 6 * s)}" r="${pzN(3.5 * s)}" fill="#ff8fa3" opacity="0.6"/>`;
+}
+
+/** A puffy cloud whose left bump is centered at x,y. */
+function pzCloud(x, y, s = 1, fill = '#fff') {
+  return `<g class="pz-drift" fill="${fill}"><circle cx="${x}" cy="${y}" r="${pzN(14 * s)}"/>` +
+    `<circle cx="${pzN(x + 16 * s)}" cy="${pzN(y - 9 * s)}" r="${pzN(18 * s)}"/>` +
+    `<circle cx="${pzN(x + 34 * s)}" cy="${y}" r="${pzN(14 * s)}"/>` +
+    `<rect x="${x}" y="${pzN(y - 2 * s)}" width="${pzN(34 * s)}" height="${pzN(16 * s)}" rx="${pzN(8 * s)}"/></g>`;
+}
+
+/** A smiling sun with spinning rays. */
+function pzSun(x, y, r) {
+  let rays = '';
+  for (let i = 0; i < 10; i++) {
+    const a = i * Math.PI / 5, c = Math.cos(a), s = Math.sin(a);
+    rays += `<line x1="${pzN(x + c * r * 1.25)}" y1="${pzN(y + s * r * 1.25)}" x2="${pzN(x + c * r * 1.6)}" y2="${pzN(y + s * r * 1.6)}"/>`;
+  }
+  return `<g class="pz-spin" stroke="#f5a623" stroke-width="5" stroke-linecap="round">${rays}</g>` +
+    `<circle cx="${x}" cy="${y}" r="${r}" fill="#ffd93b" stroke="#f5a623" stroke-width="3"/>${pzFace(x, y, r / 26)}`;
+}
+
+/** Points for a 5-pointed star polygon. */
+function pzStarPts(cx, cy, r) {
+  const p = [];
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r;
+    p.push(`${pzN(cx + Math.cos(a) * rr)},${pzN(cy + Math.sin(a) * rr)}`);
+  }
+  return p.join(' ');
+}
+
+/** n twinkling stars scattered in a box. */
+function pzTwinkles(n, x0, y0, x1, y1, color, rmin = 2.5, rmax = 6) {
+  let s = '';
+  for (let i = 0; i < n; i++) {
+    const x = x0 + Math.random() * (x1 - x0), y = y0 + Math.random() * (y1 - y0);
+    const r = rmin + Math.random() * (rmax - rmin);
+    s += `<polygon class="pz-twinkle" style="animation-delay:-${(Math.random() * 2).toFixed(2)}s" points="${pzStarPts(x, y, r)}" fill="${color}"/>`;
+  }
+  return s;
+}
+
+/** A little swaying flower whose head is at x,y. */
+function pzFlower(x, y, c, s = 1) {
+  let petals = '';
+  for (let i = 0; i < 5; i++) {
+    const a = i * 2 * Math.PI / 5;
+    petals += `<circle cx="${pzN(x + Math.cos(a) * 6 * s)}" cy="${pzN(y + Math.sin(a) * 6 * s)}" r="${pzN(5 * s)}" fill="${c}"/>`;
+  }
+  return `<g class="pz-sway"><line x1="${x}" y1="${y}" x2="${x}" y2="${pzN(y + 26 * s)}" stroke="#2d8a3e" stroke-width="${pzN(3 * s)}"/>` +
+    `${petals}<circle cx="${x}" cy="${y}" r="${pzN(4 * s)}" fill="#ffd93b"/></g>`;
+}
+
+/** A row of random flowers along the bottom edge. */
+function pzFlowerRow(xs, y) {
+  const cols = ['#ff6b9d', '#feca57', '#a29bfe', '#ff7f50', '#fff'];
+  return xs.map(x => pzFlower(x, y + Math.random() * 8, pzAny(cols), 0.9)).join('');
+}
+
+/** A simple bird "m" shape. */
+function pzBird(x, y, s = 1) {
+  return `<path class="pz-bob" d="M${x} ${y} q${7 * s} ${-7 * s} ${14 * s} 0 q${7 * s} ${-7 * s} ${14 * s} 0" fill="none" stroke="${FARM_OL}" stroke-width="2.5" stroke-linecap="round"/>`;
+}
+
+// ── Scenes (each returns markup for a 400×300 canvas) ──────────────
+
+function pzFarmScene() {
+  const S = FARM_S;
+  let s = '<rect width="400" height="300" fill="#8fd3ff"/>';
+  s += pzSun(56, 52, 24) + pzCloud(150, 42) + pzCloud(300, 30, 0.75);
+  s += pzBird(212, 82) + pzBird(110, 110, 0.7);
+  s += '<path d="M0 185 Q90 140 190 175 Q300 210 400 160 L400 300 L0 300 Z" fill="#8bd47e"/>';
+  s += `<g ${S}><rect x="368" y="96" width="28" height="114" fill="#b2bec3"/><path d="M368 96 Q382 70 396 96 Z" fill="#636e72"/></g>`;
+  s += `<g ${S}><rect x="258" y="118" width="104" height="92" fill="#d63031"/>
+    <polygon points="248,122 310,72 372,122" fill="#a4161a"/>
+    <rect x="296" y="88" width="28" height="22" fill="#fff8e7"/>
+    <rect x="288" y="158" width="44" height="52" fill="#fff8e7"/>
+    <path d="M288 158 L332 210 M332 158 L288 210" fill="none"/></g>`;
+  s += '<path d="M0 222 Q120 198 240 220 Q330 236 400 212 L400 300 L0 300 Z" fill="#62bb57"/>';
+  let fence = `<rect x="0" y="204" width="240" height="6" fill="#fff"/><rect x="0" y="218" width="240" height="6" fill="#fff"/>`;
+  for (let x = 6; x < 236; x += 30) fence += `<rect x="${x}" y="194" width="9" height="38" rx="3" fill="#fff"/>`;
+  s += `<g stroke="${FARM_OL}" stroke-width="1.5">${fence}</g>`;
+  s += pzAnimal('cow', pzColor(), 28, 176, 140);
+  s += pzAnimal('chicken', pzColor(), 186, 220, 70, true);
+  s += pzAnimal('pig', pzColor(), 300, 216, 92);
+  s += pzFlowerRow([14, 176, 272], 262);
+  return s;
+}
+
+function pzSpaceScene() {
+  const S = FARM_S;
+  let s = '<rect width="400" height="300" fill="#1e1b4b"/>';
+  s += pzTwinkles(28, 0, 0, 400, 300, '#fff6a8');
+  s += '<path d="M68 52 L124 28" stroke="#fff" stroke-opacity="0.45" stroke-width="5" stroke-linecap="round"/>';
+  s += `<polygon class="pz-twinkle" points="${pzStarPts(126, 27, 9)}" fill="#fff"/>`;
+  s += `<g ${S}><circle cx="52" cy="62" r="26" fill="#0984e3"/>
+    <path d="M36 48 q10 -8 18 2 q6 10 -6 14 q-12 2 -12 -16 Z M58 68 q12 -4 14 6 q-4 10 -14 6 Z" fill="#2ecc71" stroke-width="1.5"/></g>`;
+  s += '<circle cx="338" cy="62" r="36" fill="#f9e79f" stroke="#f1c40f" stroke-width="3"/><circle cx="356" cy="50" r="31" fill="#1e1b4b"/>';
+  s += farmEye(320, 70, 0.8) + `<path d="M314 84 Q320 90 328 86" fill="none" stroke="${FARM_OL}" stroke-width="2" stroke-linecap="round"/>`;
+  // Ringed planet
+  s += `<g class="pz-bob"><path d="M26 226 A62 15 0 0 1 150 226" transform="rotate(-14 88 226)" fill="none" stroke="#feca57" stroke-width="7"/>
+    <circle cx="88" cy="226" r="34" fill="#ff9ff3" ${S}/>
+    <path d="M60 210 Q88 202 116 212 M56 240 Q88 234 120 244" fill="none" stroke="#f368e0" stroke-width="5"/>
+    ${pzFace(88, 224, 0.9)}
+    <path d="M26 226 A62 15 0 0 0 150 226" transform="rotate(-14 88 226)" fill="none" stroke="#feca57" stroke-width="7"/></g>`;
+  // Rocket
+  s += `<g class="pz-bob" style="animation-delay:-0.6s"><g transform="rotate(28 200 150)">
+    <g class="pz-flicker"><path d="M182 188 Q200 252 218 188 Z" fill="#f39c12"/><path d="M190 188 Q200 228 210 188 Z" fill="#ffeaa7"/></g>
+    <path d="M178 150 L150 198 L180 188 Z" fill="#e74c3c" ${S}/>
+    <path d="M222 150 L250 198 L220 188 Z" fill="#e74c3c" ${S}/>
+    <path d="M200 58 C226 84 232 130 224 190 L176 190 C168 130 174 84 200 58 Z" fill="#ecf0f1" ${S}/>
+    <path d="M200 58 C211 69 217 79 221 92 L179 92 C183 79 189 69 200 58 Z" fill="#e74c3c" ${S}/>
+    <circle cx="200" cy="128" r="19" fill="#74b9ff" stroke="#95a5a6" stroke-width="5"/>
+    ${pzFace(200, 128, 0.6)}
+    <path d="M182 168 L218 168" stroke="#e74c3c" stroke-width="7"/></g></g>`;
+  // UFO with a little alien
+  s += `<g class="pz-bob" style="animation-delay:-1.1s">
+    <line x1="322" y1="196" x2="316" y2="184" stroke="${FARM_OL}" stroke-width="2"/><circle cx="316" cy="183" r="3" fill="#ff7675"/>
+    <line x1="334" y1="196" x2="340" y2="184" stroke="${FARM_OL}" stroke-width="2"/><circle cx="340" cy="183" r="3" fill="#ff7675"/>
+    <circle cx="328" cy="206" r="14" fill="#55efc4" ${S}/>${farmEye(323, 204, 0.6)}${farmEye(333, 204, 0.6)}
+    <path d="M300 216 A28 28 0 0 1 356 216 Z" fill="#81ecec" fill-opacity="0.45" ${S}/>
+    <ellipse cx="328" cy="220" rx="56" ry="15" fill="#b2bec3" ${S}/>
+    ${[292, 310, 328, 346, 364].map(x => `<circle class="pz-twinkle" cx="${x}" cy="222" r="4" fill="#ffd93b"/>`).join('')}</g>`;
+  return s;
+}
+
+function pzFish(x, y, sc, color, flip = false) {
+  const S = FARM_S;
+  const body = `<polygon points="${x - 24 * sc},${y} ${x - 44 * sc},${y - 16 * sc} ${x - 44 * sc},${y + 16 * sc}" fill="${farmShade(color, -0.15)}" ${S}/>
+    <ellipse cx="${x}" cy="${y}" rx="${28 * sc}" ry="${18 * sc}" fill="${color}" ${S}/>
+    <path d="M${x - 6 * sc} ${y - 16 * sc} Q${x - 2 * sc} ${y} ${x - 6 * sc} ${y + 16 * sc}" fill="none" stroke="#fff" stroke-width="${4 * sc}" opacity="0.7"/>
+    ${farmEye(x + 13 * sc, y - 4 * sc, 0.8 * sc)}
+    <path d="M${x + 20 * sc} ${y + 7 * sc} q${4 * sc} ${3 * sc} ${7 * sc} 0" fill="none" stroke="${FARM_OL}" stroke-width="2" stroke-linecap="round"/>`;
+  return `<g class="pz-bob" style="animation-delay:-${(Math.random() * 1.5).toFixed(2)}s">${flip ? `<g transform="translate(${2 * x} 0) scale(-1 1)">${body}</g>` : body}</g>`;
+}
+
+function pzOceanScene() {
+  const S = FARM_S;
+  let s = '<rect width="400" height="300" fill="#5dd3f3"/>';
+  s += '<path d="M0 110 Q50 100 100 110 T200 110 T300 110 T400 110 L400 300 L0 300 Z" fill="#3bb6e3"/>';
+  s += '<path d="M0 200 Q50 190 100 200 T200 200 T300 200 T400 200 L400 300 L0 300 Z" fill="#2196d3"/>';
+  s += '<g fill="#fff" opacity="0.13"><polygon points="60,0 100,0 40,250 0,250"/><polygon points="230,0 270,0 250,250 200,250"/></g>';
+  s += '<path d="M0 255 Q100 240 200 255 Q300 268 400 250 L400 300 L0 300 Z" fill="#f6d58e"/>';
+  const weed = (x, h, c) => `<path class="pz-sway" d="M${x} 300 Q${x - 12} ${300 - h * 0.25} ${x} ${300 - h * 0.5} Q${x + 12} ${300 - h * 0.75} ${x} ${300 - h}" fill="none" stroke="${c}" stroke-width="8" stroke-linecap="round"/>`;
+  s += weed(22, 130, '#20bf6b') + weed(44, 92, '#26de81') + weed(250, 70, '#20bf6b') + weed(384, 140, '#26de81');
+  // Treasure chest
+  s += `<g ${S}><circle cx="78" cy="236" r="6" fill="#f1c40f"/><circle cx="118" cy="232" r="6" fill="#f1c40f"/>
+    <rect x="62" y="236" width="70" height="44" rx="4" fill="#a0522d"/>
+    <path d="M62 236 Q97 208 132 236 Z" fill="#cd853f"/>
+    <rect x="92" y="238" width="10" height="14" fill="#f1c40f"/></g>`;
+  s += pzFish(96, 68, 1, pzAny(['#ff7f50', '#ff6b9d', '#feca57']));
+  s += pzFish(250, 120, 0.8, pzAny(['#feca57', '#a29bfe', '#55efc4']), true);
+  s += pzFish(165, 178, 0.9, pzAny(['#ff6b9d', '#ff9f43', '#fd79a8']));
+  s += pzFish(345, 58, 0.7, pzAny(['#a29bfe', '#ffeaa7', '#ff7675']), true);
+  // Octopus
+  let legs = '';
+  for (let i = 0; i < 6; i++) {
+    const x0 = 286 + i * 10, k = i - 2.5;
+    legs += `<path d="M${x0} 198 q${k * 8} 25 ${k * 14} 42 q6 8 12 0" fill="none" stroke="#8854d0" stroke-width="9" stroke-linecap="round"/>`;
+  }
+  s += `<g class="pz-bob" style="animation-delay:-0.4s">${legs}<ellipse cx="312" cy="180" rx="34" ry="32" fill="#a55eea" ${S}/>
+    <circle cx="296" cy="160" r="4" fill="#d1a6ff"/><circle cx="330" cy="158" r="5" fill="#d1a6ff"/>${pzFace(312, 186, 1)}</g>`;
+  // Starfish and crab on the sand
+  s += `<polygon points="${pzStarPts(200, 270, 18)}" fill="#ff9f43" ${S}/>${farmEye(195, 268, 0.5)}${farmEye(205, 268, 0.5)}`;
+  s += `<g ${S}><circle cx="340" cy="270" r="7" fill="#e74c3c"/><circle cx="380" cy="270" r="7" fill="#e74c3c"/>
+    <ellipse cx="360" cy="278" rx="18" ry="11" fill="#ff6b6b"/></g>${farmEye(354, 274, 0.55)}${farmEye(366, 274, 0.55)}`;
+  // Bubbles
+  for (let i = 0; i < 10; i++) {
+    s += `<circle class="pz-rise" style="animation-delay:-${(Math.random() * 2).toFixed(2)}s" cx="${pzN(20 + Math.random() * 360)}" cy="${pzN(20 + Math.random() * 200)}" r="${pzN(3 + Math.random() * 5)}" fill="none" stroke="#fff" stroke-width="2" opacity="0.8"/>`;
+  }
+  return s;
+}
+
+function pzBalloonScene() {
+  const S = FARM_S;
+  let s = '<rect width="400" height="300" fill="#9ad9ff"/>';
+  ['#ff5e57', '#ffa94d', '#ffd43b', '#69db7c', '#4dabf7', '#9775fa'].forEach((c, i) => {
+    const r = 150 - i * 10;
+    s += `<path d="M${200 - r} 260 A${r} ${r} 0 0 1 ${200 + r} 260" fill="none" stroke="${c}" stroke-width="10"/>`;
+  });
+  s += pzCloud(150, 40, 0.8) + pzCloud(8, 128, 0.7);
+  for (let i = 0; i < 14; i++) {
+    s += `<circle class="pz-twinkle" cx="${pzN(Math.random() * 400)}" cy="${pzN(Math.random() * 200)}" r="3" fill="${pzColor()}"/>`;
+  }
+  // Hot-air balloon with a puppy in the basket
+  s += `<g class="pz-bob"><g ${S}>
+    <ellipse cx="85" cy="78" rx="46" ry="52" fill="#ff6b6b"/>
+    <ellipse cx="85" cy="78" rx="26" ry="52" fill="#feca57"/>
+    <ellipse cx="85" cy="78" rx="9" ry="52" fill="#48dbfb"/>
+    <polygon points="64,126 106,126 99,138 71,138" fill="#ff9f43"/></g>
+    <path d="M71 138 L74 150 M99 138 L96 150" stroke="${FARM_OL}" stroke-width="2"/>
+    ${pzAnimal('dog', pzColor(), 62, 124, 44)}
+    <rect x="68" y="148" width="34" height="22" rx="3" fill="#cd853f" ${S}/>
+    <path d="M68 156 L102 156" stroke="${FARM_OL}" stroke-width="1.5"/></g>`;
+  // A bunch of balloons held by a pig
+  const spots = [[250, 30], [292, 16], [334, 32], [268, 78], [314, 72]];
+  let strings = '', bunch = '';
+  spots.forEach(([x, y]) => {
+    strings += `<line x1="${x + 22}" y1="${y + 56}" x2="324" y2="226" stroke="#fff" stroke-width="1.6"/>`;
+    bunch += pzEmbed(balloonSVG(pzColor()), x, y, 44, 81);
+  });
+  s += '<path d="M0 250 Q100 225 200 245 Q300 262 400 238 L400 300 L0 300 Z" fill="#8bd47e"/>';
+  s += '<path d="M0 275 Q120 260 240 275 Q330 285 400 270 L400 300 L0 300 Z" fill="#62bb57"/>';
+  s += `<g class="pz-bob" style="animation-delay:-0.8s">${strings}${bunch}</g>`;
+  s += pzAnimal('pig', '#ff9ff3', 278, 206, 100);
+  s += pzFlowerRow([20, 150, 220], 266);
+  return s;
+}
+
+function pzCastleScene() {
+  const S = FARM_S;
+  let s = '<rect width="400" height="300" fill="#d6c8ff"/>';
+  s += pzTwinkles(8, 240, 10, 390, 100, '#fff');
+  s += pzCloud(250, 40, 0.8) + pzCloud(14, 58, 0.7);
+  s += '<path d="M0 210 Q100 180 200 205 Q300 225 400 190 L400 300 L0 300 Z" fill="#b8e994"/>';
+  s += '<path d="M0 245 Q140 228 260 246 Q340 258 400 242 L400 300 L0 300 Z" fill="#78e08f"/>';
+  const flag = (x, y) => `<line x1="${x}" y1="${y}" x2="${x}" y2="${y - 22}" stroke="${FARM_OL}" stroke-width="2.5"/>` +
+    `<path class="pz-wave" d="M${x} ${y - 22} L${x + 22} ${y - 16} L${x} ${y - 10} Z" fill="#ffd32a" ${S}/>`;
+  s += '<polygon points="122,235 158,235 178,300 102,300" fill="#f6e58d"/>';
+  let cren = '';
+  [92, 114, 136, 158, 176].forEach(x => { cren += `<rect x="${x}" y="128" width="14" height="14" fill="#fdcbe5"/>`; });
+  s += `<g ${S}>${cren}
+    <rect x="50" y="110" width="40" height="125" fill="#fab1d3"/><polygon points="44,112 70,62 96,112" fill="#8e44ad"/>
+    <rect x="190" y="110" width="40" height="125" fill="#fab1d3"/><polygon points="184,112 210,62 236,112" fill="#8e44ad"/>
+    <rect x="90" y="140" width="100" height="95" fill="#fdcbe5"/>
+    <rect x="120" y="70" width="40" height="72" fill="#fab1d3"/><polygon points="114,72 140,24 166,72" fill="#8e44ad"/>
+    <path d="M122 235 L122 204 A18 18 0 0 1 158 204 L158 235 Z" fill="#6d4c41"/>
+    <path d="M64 158 L64 146 A6 6 0 0 1 76 146 L76 158 Z" fill="#ffeaa7"/>
+    <path d="M204 158 L204 146 A6 6 0 0 1 216 146 L216 158 Z" fill="#ffeaa7"/>
+    <path d="M134 108 L134 96 A6 6 0 0 1 146 96 L146 108 Z" fill="#ffeaa7"/>
+    <path d="M140 186 C132 176 120 184 140 198 C160 184 148 176 140 186 Z" fill="#ff6b81"/></g>`;
+  s += flag(70, 62) + flag(210, 62) + flag(140, 24);
+  // Friendly dragon
+  const dc = pzAny(['#2ecc71', '#48dbfb', '#ff9f43', '#a29bfe']);
+  const dd = farmShade(dc, -0.25), dl = farmShade(dc, 0.55);
+  s += `<path d="M368 240 Q404 250 398 280 Q394 296 370 292" fill="none" stroke="${FARM_OL}" stroke-width="18" stroke-linecap="round"/>
+    <path d="M368 240 Q404 250 398 280 Q394 296 370 292" fill="none" stroke="${dc}" stroke-width="12" stroke-linecap="round"/>
+    <polygon points="372,282 356,292 372,302" fill="#ffd32a" ${S}/>`;
+  s += `<g class="pz-flap"><path d="M352 198 Q396 146 390 198 Q380 188 372 202 Z" fill="${dl}" ${S}/></g>`;
+  s += `<g ${S}><polygon points="340,188 350,170 356,192" fill="#ffd32a"/><polygon points="356,196 370,182 372,206" fill="#ffd32a"/>
+    <ellipse cx="330" cy="226" rx="48" ry="42" fill="${dc}"/>
+    <ellipse cx="318" cy="234" rx="27" ry="30" fill="${dl}"/>
+    <ellipse cx="300" cy="268" rx="17" ry="9" fill="${dd}"/><ellipse cx="350" cy="270" rx="17" ry="9" fill="${dd}"/>
+    <polygon points="286,142 296,116 304,142" fill="#ffd32a"/><polygon points="306,140 320,120 318,148" fill="#ffd32a"/>
+    <circle cx="298" cy="166" r="30" fill="${dc}"/>
+    <ellipse cx="274" cy="178" rx="20" ry="14" fill="${dl}"/></g>
+    <path d="M304 222 L332 222 M302 236 L334 236 M306 250 L330 250" stroke="${dd}" stroke-width="2"/>
+    <circle cx="266" cy="174" r="2.5" fill="${FARM_OL}"/><circle cx="276" cy="172" r="2.5" fill="${FARM_OL}"/>
+    ${farmEye(292, 158)}${farmEye(308, 156)}
+    <path d="M266 186 Q276 192 286 186" fill="none" stroke="${FARM_OL}" stroke-width="2" stroke-linecap="round"/>
+    <circle cx="314" cy="174" r="4" fill="#ff8fa3" opacity="0.6"/>`;
+  s += `<g class="pz-rise"><path d="M246 150 C240 142 230 148 246 160 C262 148 252 142 246 150 Z" fill="#ff6b81"/>
+    <circle cx="238" cy="172" r="6" fill="#dfe6e9"/><circle cx="226" cy="164" r="4" fill="#dfe6e9"/></g>`;
+  return s;
+}
+
+function pzCandyScene() {
+  const S = FARM_S;
+  const sprinkle = (x0, y0, x1, y1, n) => {
+    let out = '';
+    for (let i = 0; i < n; i++) {
+      const x = x0 + Math.random() * (x1 - x0), y = y0 + Math.random() * (y1 - y0);
+      out += `<rect x="${pzN(x)}" y="${pzN(y)}" width="7" height="2.6" rx="1.3" fill="${pzColor()}" transform="rotate(${Math.floor(Math.random() * 180)} ${pzN(x)} ${pzN(y)})"/>`;
+    }
+    return out;
+  };
+  let s = '<rect width="400" height="300" fill="#ffe3f1"/>';
+  s += `<g class="pz-spin"><circle cx="60" cy="46" r="26" fill="#f5c27a" ${S}/><circle cx="60" cy="46" r="21" fill="#ff7eb6"/>
+    ${sprinkle(42, 30, 78, 62, 8)}<circle cx="60" cy="46" r="8" fill="#ffe3f1" ${S}/></g>`;
+  s += pzCloud(240, 34, 0.8, '#ffc6e0') + pzCloud(120, 70, 0.6, '#ffd6ea');
+  const lolly = (x, y, r, c) => `<line x1="${x}" y1="${y}" x2="${x}" y2="${y + 95}" stroke="${FARM_OL}" stroke-width="8" stroke-linecap="round"/>` +
+    `<line x1="${x}" y1="${y}" x2="${x}" y2="${y + 95}" stroke="#fff" stroke-width="5" stroke-linecap="round"/>` +
+    `<circle cx="${x}" cy="${y}" r="${r}" fill="${c}" ${S}/>` +
+    `<g class="pz-spin"><path d="M${x} ${y} m-${r * 0.2} 0 a${r * 0.2} ${r * 0.2} 0 1 1 ${r * 0.4} 0 a${r * 0.4} ${r * 0.4} 0 1 1 -${r * 0.8} 0 a${r * 0.6} ${r * 0.6} 0 1 1 ${r * 1.2} 0" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/></g>`;
+  s += '<path d="M0 215 Q100 195 200 212 Q300 228 400 205 L400 300 L0 300 Z" fill="#b8f2c8"/>';
+  s += lolly(42, 118, 30, '#ff6b6b') + lolly(358, 100, 30, '#74b9ff');
+  // Ice-cream mountain
+  s += `<path d="M118 222 Q116 112 200 106 Q284 112 282 222 Z" fill="#ff9ff3" ${S}/>
+    <path d="M118 200 Q130 214 142 200 Q154 220 166 202 Q178 216 190 200 Q204 222 216 202 Q228 216 240 200 Q252 220 264 202 Q274 214 282 200" fill="none" stroke="#f368e0" stroke-width="4"/>
+    <circle cx="200" cy="100" r="38" fill="#a8e6cf" ${S}/>
+    ${sprinkle(136, 120, 264, 190, 18)}${sprinkle(172, 76, 228, 120, 7)}
+    <path d="M200 52 Q204 40 214 36" fill="none" stroke="${FARM_OL}" stroke-width="2.5"/>
+    <circle cx="200" cy="58" r="10" fill="#e74c3c" ${S}/>
+    ${pzFace(200, 166, 1.2)}`;
+  // Cupcake house
+  s += `<g ${S}><polygon points="306,204 388,204 376,256 318,256" fill="#74b9ff"/>
+    <path d="M298 206 Q300 170 347 165 Q394 170 396 206 Q384 214 372 206 Q360 214 347 206 Q334 214 322 206 Q310 214 298 206 Z" fill="#fff0f6"/>
+    <circle cx="347" cy="160" r="8" fill="#e74c3c"/>
+    <rect x="338" y="224" width="18" height="32" rx="9" fill="#e17055"/>
+    <circle cx="322" cy="220" r="6" fill="#ffeaa7"/></g>
+    <path d="M326 210 L330 256 M368 210 L364 256" stroke="#0984e3" stroke-width="2"/>`;
+  // Chocolate river with gumdrops and a candy cane
+  s += '<path d="M0 262 Q100 246 200 262 Q300 278 400 258 L400 300 L0 300 Z" fill="#8d5524"/>';
+  s += '<path d="M30 276 q10 -5 20 0 M150 270 q10 -5 20 0 M280 284 q10 -5 20 0" fill="none" stroke="#c68642" stroke-width="3" stroke-linecap="round"/>';
+  [[14, '#ff6b81'], [52, '#feca57'], [90, '#1dd1a1']].forEach(([x, c]) => {
+    s += `<path d="M${x} 248 Q${x} 226 ${x + 12} 226 Q${x + 24} 226 ${x + 24} 248 Z" fill="${c}" ${S}/>`;
+  });
+  s += `<path d="M250 254 L250 206 Q250 190 263 190 Q276 190 276 203" fill="none" stroke="${FARM_OL}" stroke-width="11" stroke-linecap="round"/>
+    <path d="M250 254 L250 206 Q250 190 263 190 Q276 190 276 203" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round"/>
+    <path d="M250 254 L250 206 Q250 190 263 190 Q276 190 276 203" fill="none" stroke="#e74c3c" stroke-width="7" stroke-dasharray="6 6"/>`;
+  return s;
+}
+
+function pzDinoScene() {
+  const S = FARM_S;
+  const dc = pzAny(['#6ab04c', '#48dbfb', '#ff9ff3', '#feca57']);
+  const dl = farmShade(dc, 0.45), dd = farmShade(dc, -0.2);
+  let s = '<rect width="400" height="300" fill="#ffd59a"/>';
+  s += pzSun(64, 52, 22);
+  s += `<g class="pz-bob"><path d="M150 54 Q166 36 182 52 Q198 36 214 54 Q198 50 182 62 Q166 50 150 54 Z" fill="#a55eea" ${S}/>
+    <circle cx="182" cy="56" r="6" fill="#a55eea" ${S}/></g>`;
+  s += `<g class="pz-rise"><circle cx="336" cy="92" r="14" fill="#bdc3c7"/><circle cx="352" cy="66" r="18" fill="#bdc3c7"/><circle cx="374" cy="38" r="22" fill="#d5dadd"/></g>`;
+  s += `<g ${S}><polygon points="250,232 318,108 352,108 400,196 400,232" fill="#8e5b3a"/>
+    <path d="M318 108 Q335 98 352 108 L347 132 Q338 140 330 128 L324 140 Z" fill="#ff6b35"/></g>`;
+  s += '<path d="M0 225 Q120 205 240 222 Q330 236 400 220 L400 300 L0 300 Z" fill="#a3cb38"/>';
+  s += '<path d="M150 300 Q190 262 260 256 Q330 252 400 270 L400 300 Z" fill="#c8a165"/>';
+  // Palm tree
+  s += `<path d="M40 262 Q28 182 56 122" fill="none" stroke="${FARM_OL}" stroke-width="15" stroke-linecap="round"/>
+    <path d="M40 262 Q28 182 56 122" fill="none" stroke="#a0522d" stroke-width="10" stroke-linecap="round"/>
+    <g class="pz-sway" ${S} fill="#27ae60">
+      <path d="M56 122 Q22 98 2 124 Q28 110 56 122 Z"/><path d="M56 122 Q92 94 116 118 Q88 108 56 122 Z"/>
+      <path d="M56 122 Q40 84 16 80 Q44 96 56 122 Z"/><path d="M56 122 Q74 82 104 78 Q76 96 56 122 Z"/>
+      <circle cx="52" cy="128" r="6" fill="#8d5524"/><circle cx="62" cy="130" r="6" fill="#8d5524"/></g>`;
+  // Long-neck dinosaur
+  s += `<g ${S}><rect x="172" y="240" width="18" height="42" rx="6" fill="${dd}"/><rect x="242" y="240" width="18" height="42" rx="6" fill="${dd}"/>
+    <path d="M152 232 Q100 244 82 278 Q118 256 158 256 Z" fill="${dc}"/>
+    <rect x="160" y="242" width="18" height="44" rx="6" fill="${dc}"/><rect x="228" y="242" width="18" height="44" rx="6" fill="${dc}"/>
+    <ellipse cx="205" cy="230" rx="60" ry="38" fill="${dc}"/>
+    <path d="M236 214 Q262 150 268 108 L292 112 Q286 162 262 228 Z" fill="${dc}"/></g>
+    <g class="pz-bob"><ellipse cx="284" cy="104" rx="25" ry="17" fill="${dc}" ${S}/>
+    ${farmEye(288, 98, 0.9)}<circle cx="304" cy="100" r="2" fill="${FARM_OL}"/>
+    <path d="M286 112 Q296 118 306 110" fill="none" stroke="${FARM_OL}" stroke-width="2" stroke-linecap="round"/></g>
+    <circle cx="186" cy="216" r="8" fill="${dl}"/><circle cx="214" cy="206" r="6" fill="${dl}"/><circle cx="226" cy="230" r="7" fill="${dl}"/>`;
+  // Egg with a crack
+  s += `<ellipse cx="346" cy="262" rx="20" ry="26" fill="#fff7e0" ${S}/><circle cx="340" cy="252" r="4" fill="#a3cb38"/><circle cx="354" cy="270" r="5" fill="#a3cb38"/>
+    <path d="M328 258 L336 252 L342 260 L350 252 L356 260 L364 254" fill="none" stroke="${FARM_OL}" stroke-width="2"/>`;
+  s += pzFlowerRow([118, 288, 392], 268);
+  return s;
+}
+
+function pzTrainScene() {
+  const S = FARM_S;
+  let s = '<rect width="400" height="300" fill="#bfe9ff"/>';
+  s += pzSun(40, 40, 20) + pzCloud(190, 36, 0.8);
+  s += `<polygon points="60,212 150,80 240,212" fill="#95afc0"/><polygon points="150,80 128,112 140,104 150,116 160,104 172,112" fill="#fff"/>
+    <polygon points="180,212 272,96 364,212" fill="#778ca3"/><polygon points="272,96 249,126 262,118 272,130 282,118 295,126" fill="#fff"/>`;
+  s += '<rect x="0" y="228" width="400" height="72" fill="#78e08f"/>';
+  for (let x = 2; x < 400; x += 24) s += `<rect x="${x}" y="256" width="12" height="16" rx="2" fill="#8d6e63"/>`;
+  s += '<rect x="0" y="262" width="400" height="6" fill="#7f8c8d"/>';
+  const wheel = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#2d3436" ${S}/><circle cx="${x}" cy="${y}" r="${r * 0.35}" fill="#b2bec3"/>`;
+  const wagon = (x, c) => `<rect x="${x}" y="198" width="110" height="46" rx="6" fill="${c}" ${S}/>` +
+    `<rect x="${x + 8}" y="206" width="94" height="8" rx="3" fill="${farmShade(c, 0.4)}"/>` + wheel(x + 24, 250, 13) + wheel(x + 86, 250, 13);
+  s += pzAnimal('sheep', pzColor(), 28, 150, 92);
+  s += wagon(18, '#feca57');
+  s += pzAnimal('duck', pzColor(), 162, 146, 82);
+  s += wagon(140, '#1dd1a1');
+  s += `<path d="M128 232 L140 232 M250 232 L262 232" stroke="${FARM_OL}" stroke-width="5"/>`;
+  s += `<g class="pz-rise"><circle cx="348" cy="118" r="10" fill="#ecf0f1"/><circle cx="362" cy="94" r="14" fill="#ecf0f1"/><circle cx="380" cy="64" r="18" fill="#fff"/></g>`;
+  s += `<g ${S}><rect x="262" y="150" width="56" height="94" rx="4" fill="#e74c3c"/>
+    <rect x="256" y="140" width="68" height="14" rx="3" fill="#2d3436"/>
+    <rect x="276" y="164" width="28" height="26" rx="4" fill="#dff9fb"/>
+    <rect x="316" y="180" width="68" height="64" rx="10" fill="#0984e3"/>
+    <rect x="340" y="142" width="16" height="40" fill="#2d3436"/><rect x="334" y="134" width="28" height="10" rx="3" fill="#2d3436"/>
+    <circle cx="380" cy="196" r="7" fill="#ffeaa7"/>
+    <polygon points="384,232 398,256 384,256" fill="#636e72"/></g>`;
+  s += pzEmbed(FARM_ANIMALS.find(a => a.name === 'cat').draw('#ff9f43', farmShade('#ff9f43', -0.28), farmShade('#ff9f43', 0.5)), 274, 160, 36, 30, true);
+  s += wheel(290, 246, 16) + wheel(336, 250, 12) + wheel(366, 250, 12);
+  s += pzFlowerRow([30, 120, 210, 300, 380], 278);
+  return s;
+}
+
+function pzSnowScene() {
+  const S = FARM_S;
+  let s = '<rect width="400" height="300" fill="#2c3e7a"/>';
+  s += pzTwinkles(14, 0, 0, 400, 130, '#fff6a8');
+  s += `<circle cx="330" cy="54" r="26" fill="#fdfdf0" stroke="#dfe6e9" stroke-width="3"/><circle cx="340" cy="44" r="4" fill="#dfe6e9"/><circle cx="322" cy="66" r="5" fill="#dfe6e9"/>`;
+  s += `<path d="M318 52 q4 3 8 0 M334 52 q4 3 8 0" fill="none" stroke="${FARM_OL}" stroke-width="2" stroke-linecap="round"/>`;
+  s += '<path d="M0 200 Q100 170 200 195 Q300 220 400 185 L400 300 L0 300 Z" fill="#dfe9f5"/>';
+  const pine = (x, y, k) => `<g ${S}><rect x="${x - 6 * k}" y="${y + 50 * k}" width="${12 * k}" height="${18 * k}" fill="#8d6e63"/>` +
+    [0, 1, 2].map(i => `<polygon points="${x - (38 - i * 8) * k},${y + (54 - i * 22) * k} ${x},${y + (10 - i * 22) * k} ${x + (38 - i * 8) * k},${y + (54 - i * 22) * k}" fill="#2d8a5f"/>`).join('') +
+    `<polygon points="${x - 9 * k},${y - 26 * k} ${x},${y - 34 * k} ${x + 9 * k},${y - 26 * k}" fill="#fff"/></g>`;
+  s += pine(40, 170, 1.1) + pine(96, 196, 0.8) + pine(386, 150, 0.9);
+  // Cozy house
+  s += `<g class="pz-rise"><circle cx="346" cy="116" r="7" fill="#b2bec3"/><circle cx="354" cy="98" r="10" fill="#b2bec3"/></g>`;
+  s += `<g ${S}><rect x="338" y="128" width="14" height="30" fill="#6d4c41"/>
+    <rect x="268" y="170" width="92" height="72" fill="#e17055"/>
+    <polygon points="258,172 314,128 370,172" fill="#6d4c41"/>
+    <path d="M258 172 L314 128 L370 172 Q352 168 340 176 Q326 166 314 174 Q300 166 288 176 Q274 166 258 172 Z" fill="#fff"/>
+    <rect x="282" y="190" width="28" height="24" fill="#ffeaa7"/>
+    <rect x="322" y="202" width="24" height="40" rx="3" fill="#8d6e63"/></g>
+    <path d="M296 190 L296 214 M282 202 L310 202" stroke="${FARM_OL}" stroke-width="2"/>`;
+  s += '<path d="M0 246 Q140 226 260 246 Q340 258 400 240 L400 300 L0 300 Z" fill="#fff"/>';
+  // Snowman
+  s += `<path d="M146 182 L112 160 M120 165 L110 154 M218 182 L250 160 M242 165 L254 156" fill="none" stroke="#6d4c41" stroke-width="4" stroke-linecap="round"/>
+    <g class="pz-bob"><g ${S}><circle cx="180" cy="242" r="36" fill="#fff"/><circle cx="180" cy="188" r="27" fill="#fff"/><circle cx="180" cy="146" r="21" fill="#fff"/>
+    <rect x="164" y="112" width="32" height="24" rx="3" fill="#2d3436"/><rect x="156" y="132" width="48" height="7" rx="3" fill="#2d3436"/>
+    <path d="M158 164 Q180 172 202 164 L202 172 Q180 180 158 172 Z M190 170 L198 196 L188 196 Z" fill="#e74c3c"/>
+    <polygon points="180,146 202,151 180,154" fill="#e67e22"/></g>
+    <rect x="164" y="126" width="32" height="5" fill="#e74c3c"/>
+    <circle cx="173" cy="141" r="3" fill="#2d3436"/><circle cx="187" cy="141" r="3" fill="#2d3436"/>
+    ${[168, 174, 180, 186, 192].map((x, i) => `<circle cx="${x}" cy="${159 + Math.abs(i - 2) * -1.5}" r="1.8" fill="#2d3436"/>`).join('')}
+    <circle cx="180" cy="184" r="3.5" fill="#2d3436"/><circle cx="180" cy="198" r="3.5" fill="#2d3436"/><circle cx="180" cy="230" r="3.5" fill="#2d3436"/></g>`;
+  for (let i = 0; i < 32; i++) {
+    s += `<circle class="pz-fall" style="animation-delay:-${(Math.random() * 2.5).toFixed(2)}s" cx="${pzN(Math.random() * 400)}" cy="${pzN(Math.random() * 290)}" r="${pzN(1.5 + Math.random() * 2.2)}" fill="#fff" opacity="0.9"/>`;
+  }
+  return s;
+}
+
+function pzGardenScene() {
+  const S = FARM_S;
+  let s = '<rect width="400" height="300" fill="#c7ecee"/>';
+  s += pzSun(352, 46, 20) + pzCloud(200, 30, 0.75) + pzCloud(130, 76, 0.55);
+  s += '<path d="M0 200 Q100 182 200 198 Q300 214 400 192 L400 300 L0 300 Z" fill="#7bed9f"/>';
+  s += '<path d="M0 252 Q120 236 240 252 Q330 262 400 246 L400 300 L0 300 Z" fill="#2ed573"/>';
+  // Sunflower
+  let petals = '';
+  for (let i = 0; i < 12; i++) petals += `<ellipse cx="70" cy="70" rx="9" ry="20" transform="rotate(${i * 30} 70 92)" fill="#ffd32a" ${S}/>`;
+  s += `<path d="M70 92 Q64 200 80 300" fill="none" stroke="#2d8a3e" stroke-width="8"/>
+    <path d="M70 190 Q40 170 34 188 Q48 200 70 190 Z M72 230 Q104 210 110 228 Q96 242 72 230 Z" fill="#27ae60" ${S}/>
+    <g class="pz-sway">${petals}<circle cx="70" cy="92" r="21" fill="#8d5524" ${S}/>${pzFace(70, 92, 0.8)}</g>`;
+  // Tulips
+  const tulip = (x, y, c) => `<g class="pz-sway"><line x1="${x}" y1="${y}" x2="${x}" y2="${y + 60}" stroke="#2d8a3e" stroke-width="4"/>` +
+    `<path d="M${x - 12} ${y - 14} L${x - 6} ${y - 4} L${x} ${y - 16} L${x + 6} ${y - 4} L${x + 12} ${y - 14} Q${x + 14} ${y + 8} ${x} ${y + 8} Q${x - 14} ${y + 8} ${x - 12} ${y - 14} Z" fill="${c}" ${S}/></g>`;
+  s += tulip(150, 196, '#ff6b81') + tulip(180, 210, '#a29bfe') + tulip(286, 200, '#feca57');
+  // Bee with a loopy flight trail
+  s += `<path d="M120 140 Q140 100 170 120 Q196 138 206 96" fill="none" stroke="#fff" stroke-width="2.5" stroke-dasharray="5 6"/>
+    <g class="pz-bob"><ellipse cx="226" cy="76" rx="11" ry="15" fill="#fff" fill-opacity="0.8" ${S} transform="rotate(-20 226 76)"/>
+    <ellipse cx="240" cy="74" rx="10" ry="14" fill="#fff" fill-opacity="0.8" ${S} transform="rotate(20 240 74)"/>
+    <ellipse cx="232" cy="96" rx="24" ry="16" fill="#ffd32a" ${S}/>
+    <path d="M224 82 Q228 96 224 110 M236 81 Q240 96 236 111" fill="none" stroke="#2d3436" stroke-width="5"/>
+    <polygon points="208,96 200,99 208,102" fill="#2d3436"/>${farmEye(246, 92, 0.7)}
+    <path d="M248 82 Q252 70 258 68 M244 81 Q244 70 248 66" fill="none" stroke="#2d3436" stroke-width="2"/></g>`;
+  // Butterfly
+  s += `<g class="pz-bob" style="animation-delay:-0.7s"><g class="pz-flap" ${S}><ellipse cx="300" cy="126" rx="16" ry="20" fill="#fd79a8" transform="rotate(-25 300 126)"/>
+    <ellipse cx="300" cy="150" rx="11" ry="13" fill="#a29bfe" transform="rotate(25 300 150)"/></g>
+    <g ${S}><ellipse cx="334" cy="126" rx="16" ry="20" fill="#fd79a8" transform="rotate(25 334 126)"/>
+    <ellipse cx="334" cy="150" rx="11" ry="13" fill="#a29bfe" transform="rotate(-25 334 150)"/>
+    <ellipse cx="317" cy="138" rx="5" ry="20" fill="#2d3436"/></g></g>`;
+  // Mushroom, snail, ladybug
+  s += `<g ${S}><rect x="340" y="226" width="22" height="34" rx="8" fill="#fff8e7"/>
+    <path d="M318 232 Q322 196 351 194 Q380 196 384 232 Z" fill="#e74c3c"/></g>
+    <circle cx="336" cy="216" r="5" fill="#fff"/><circle cx="356" cy="206" r="4" fill="#fff"/><circle cx="370" cy="222" r="5" fill="#fff"/>`;
+  s += `<g ${S}><path d="M214 278 L270 278 Q276 268 266 266 L262 252 L258 266 L250 266 Q240 280 214 278 Z" fill="#badc58"/>
+    <circle cx="236" cy="256" r="18" fill="#e1b12c"/></g>
+    <path d="M236 256 m-4 0 a4 4 0 1 1 8 0 a8 8 0 1 1 -16 0 a12 12 0 1 1 24 0" fill="none" stroke="${FARM_OL}" stroke-width="2"/>
+    <circle cx="262" cy="251" r="2.5" fill="${FARM_OL}"/>`;
+  s += `<g ${S}><ellipse cx="128" cy="272" rx="34" ry="13" fill="#20bf6b" transform="rotate(-8 128 272)"/>
+    <circle cx="146" cy="262" r="6" fill="#2d3436"/>
+    <path d="M114 266 A16 16 0 0 1 144 266 Z" fill="#e74c3c"/></g>
+    <circle cx="122" cy="260" r="2.5" fill="#2d3436"/><circle cx="134" cy="258" r="2.5" fill="#2d3436"/><line x1="129" y1="252" x2="129" y2="266" stroke="#2d3436" stroke-width="1.5"/>`;
+  s += pzFlowerRow([18, 196, 300], 270);
+  return s;
+}
+
+/**
+ * Puzzle pictures. `say`/`ptSay` are spoken when the puzzle is finished
+ * (the scene's name stays a surprise until then).
+ */
+const PZ_SCENES = [
+  { id: 'farm', name: 'the happy farm', pt: 'a fazenda feliz', emoji: '🚜', draw: pzFarmScene,
+    say: 'You made a happy farm! Moo!', ptSay: 'Você montou uma fazenda feliz! Muuu!' },
+  { id: 'space', name: 'the rocket in space', pt: 'o foguete no espaço', emoji: '🚀', draw: pzSpaceScene,
+    say: 'You made a rocket in space! Whoosh!', ptSay: 'Você montou um foguete no espaço! Vuuum!' },
+  { id: 'ocean', name: 'under the sea', pt: 'o fundo do mar', emoji: '🐠', draw: pzOceanScene,
+    say: 'You made the bottom of the sea! Blub blub!', ptSay: 'Você montou o fundo do mar! Blub blub!' },
+  { id: 'balloons', name: 'the balloon party', pt: 'a festa dos balões', emoji: '🎈', draw: pzBalloonScene,
+    say: 'You made a balloon party! Pop pop!', ptSay: 'Você montou uma festa de balões! Pop pop!' },
+  { id: 'castle', name: 'the dragon castle', pt: 'o castelo do dragão', emoji: '🏰', draw: pzCastleScene,
+    say: 'You made a castle with a friendly dragon! Roar!', ptSay: 'Você montou um castelo com um dragão amigo! Roar!' },
+  { id: 'candy', name: 'candy land', pt: 'a terra dos doces', emoji: '🍭', draw: pzCandyScene,
+    say: 'You made candy land! Yum yum!', ptSay: 'Você montou a terra dos doces! Hummm!' },
+  { id: 'dino', name: 'dinosaur land', pt: 'a terra dos dinossauros', emoji: '🦕', draw: pzDinoScene,
+    say: 'You made dinosaur land! Stomp stomp!', ptSay: 'Você montou a terra dos dinossauros! Pum pum!' },
+  { id: 'train', name: 'the animal train', pt: 'o trem dos animais', emoji: '🚂', draw: pzTrainScene,
+    say: 'You made the animal train! Choo choo!', ptSay: 'Você montou o trem dos animais! Piuí!' },
+  { id: 'snow', name: 'the snowy night', pt: 'a noite de neve', emoji: '⛄', draw: pzSnowScene,
+    say: 'You made a snowy night! Brrr!', ptSay: 'Você montou uma noite de neve! Brrr!' },
+  { id: 'garden', name: 'the bug garden', pt: 'o jardim dos bichinhos', emoji: '🌻', draw: pzGardenScene,
+    say: 'You made a bug garden! Buzz buzz!', ptSay: 'Você montou um jardim de bichinhos! Bzzz!' },
+];
+
+// ── Jigsaw geometry ────────────────────────────────────────────────
+
+/**
+ * Random tab directions for every interior edge. h[r][c] is the edge on
+ * top of cell (r,c) (+1 bulges down, -1 up); v[r][c] is the edge on its
+ * left (+1 bulges right, -1 left).
+ */
+function pzTabs(cols, rows) {
+  const flip = () => (Math.random() < 0.5 ? -1 : 1);
+  const h = [], v = [];
+  for (let r = 0; r <= rows; r++) {
+    h.push([]); v.push([]);
+    for (let c = 0; c <= cols; c++) { h[r].push(flip()); v[r].push(flip()); }
+  }
+  return { h, v };
+}
+
+/**
+ * Path commands for one edge from A to B. (px, py) is the absolute
+ * direction the knob bulges (0,0 = straight border edge). The knob is
+ * symmetric, so both pieces sharing an edge trace the identical curve.
+ */
+function pzEdge(ax, ay, bx, by, px, py, s) {
+  if (!px && !py) return ` L${pzN(bx)} ${pzN(by)}`;
+  const len = Math.hypot(bx - ax, by - ay), dx = (bx - ax) / len, dy = (by - ay) / len;
+  const mx = (ax + bx) / 2, my = (ay + by) / 2;
+  const pt = ([k, w]) => {
+    const u = (k - 0.5) * s, o = w * s;
+    return `${pzN(mx + dx * u + px * o)} ${pzN(my + dy * u + py * o)}`;
+  };
+  let d = ` L${pt(PZ_KNOB[0])}`;
+  for (let i = 1; i < PZ_KNOB.length; i += 3) d += ` C${pt(PZ_KNOB[i])} ${pt(PZ_KNOB[i + 1])} ${pt(PZ_KNOB[i + 2])}`;
+  return d + ` L${pzN(bx)} ${pzN(by)}`;
+}
+
+/** Closed jigsaw outline for cell (r, c), traced clockwise. */
+function pzPiecePath(r, c, g) {
+  const x = c * g.cw, y = r * g.ch, X = x + g.cw, Y = y + g.ch;
+  let d = `M${pzN(x)} ${pzN(y)}`;
+  d += pzEdge(x, y, X, y, 0, r > 0 ? g.tabs.h[r][c] : 0, g.s);
+  d += pzEdge(X, y, X, Y, c < g.cols - 1 ? g.tabs.v[r][c + 1] : 0, 0, g.s);
+  d += pzEdge(X, Y, x, Y, 0, r < g.rows - 1 ? g.tabs.h[r + 1][c] : 0, g.s);
+  d += pzEdge(x, Y, x, y, c > 0 ? g.tabs.v[r][c] : 0, 0, g.s);
+  return d + ' Z';
+}
+
+/** Standalone SVG for one piece (used in the tray and while flying). */
+function pzPieceSVG(st, i, prefix) {
+  const p = st.pieces[i], m = st.margin;
+  const vw = st.cw + 2 * m, vh = st.ch + 2 * m;
+  return `<svg class="pz-piece-svg pz-still" viewBox="${pzN(p.x - m)} ${pzN(p.y - m)} ${pzN(vw)} ${pzN(vh)}" style="aspect-ratio:${pzN(vw)} / ${pzN(vh)}" aria-hidden="true">` +
+    `<defs><clipPath id="${prefix}${i}"><path d="${p.d}"/></clipPath></defs>` +
+    `<path d="${p.d}" fill="#fff8e7"/><g clip-path="url(#${prefix}${i})">${st.scene}</g>` +
+    `<path class="pz-piece-edge" d="${p.d}"/></svg>`;
+}
+
+// ── Game flow ──────────────────────────────────────────────────────
+
+/** Speaks the "which piece fits?" question. */
+function pzSayPrompt() {
+  if (pzState && !pzState.done) Audio_.speak(t('pzPrompt'));
+}
+
+/** Writes the prompt line (also used to re-label on a language switch). */
+function pzRenderPrompt() {
+  const st = pzState;
+  promptEmoji.textContent = '';
+  if (st.done) {
+    promptText.innerHTML = `<span class="farm-prompt-emoji">${st.def.emoji}</span> ${lang === 'pt' ? st.def.ptSay : st.def.say}`;
+    return;
+  }
+  promptText.innerHTML = `<span class="farm-prompt-emoji">🧩</span> ${t('pzPrompt')} <button class="farm-say" aria-label="say again">🔊</button>`;
+  promptText.querySelector('.farm-say').addEventListener('click', pzSayPrompt);
+  setKeyHint(t('pzHint').replace('%d', st.steps[st.step].length));
+}
+
+/** Re-labels the puzzle after a language switch without restarting it. */
+function pzRelabel() {
+  if (!pzState) return;
+  pzRenderPrompt();
+  pzSayPrompt();
+}
+
+/** Stops the puzzle (called from goHome). */
+function pzEndSession() {
+  pzState = null;
+  document.querySelectorAll('.pz-fly').forEach(el => el.remove());
+}
+
+/**
+ * Builds a whole puzzle: picks and draws the scene, cuts it into jigsaw
+ * pieces, and precomputes the hole order and every tray offer. Runs
+ * synchronously inside nextRound()'s seeded window, so replays rebuild
+ * the identical puzzle.
+ */
+function puzzleRound() {
+  pzEndSession();
+  const level = getLevel('puzzle');
+  const cfg = PZ_LEVELS[level] || PZ_LEVELS[0];
+  const def = pzAny(PZ_SCENES);
+  const scene = def.draw();
+  const { cols, rows } = cfg;
+  const cw = PZ_W / cols, ch = PZ_H / rows, s = Math.min(cw, ch);
+  const geom = { cols, rows, cw, ch, s, tabs: pzTabs(cols, rows) };
+  const pieces = [];
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) pieces.push({ r, c, x: c * cw, y: r * ch, d: pzPiecePath(r, c, geom) });
+  }
+  const order = shuffle(pieces.map((_, i) => i));
+  // Each step offers the right piece plus other still-loose pieces (max 4)
+  const steps = order.map((target, k) => {
+    const loose = order.slice(k);
+    return pickN(loose, Math.min(4, loose.length), target);
+  });
+
+  const st = pzState = {
+    level, cfg, def, scene, cols, rows, cw, ch, margin: s * 0.3,
+    pieces, order, steps, step: 0, done: false,
+  };
+
+  let defs = '', slots = '';
+  pieces.forEach((p, i) => {
+    defs += `<clipPath id="pzb-${i}"><path d="${p.d}"/></clipPath>`;
+    slots += `<path class="pz-slot" d="${p.d}"/>`;
+  });
+  extraArea.innerHTML = `<div class="pz-frame" id="pz-frame"><svg class="pz-board pz-still" viewBox="0 0 ${PZ_W} ${PZ_H}" aria-hidden="true">
+    <defs>${defs}</defs>
+    <rect width="${PZ_W}" height="${PZ_H}" fill="#fff8e7"/>
+    ${cfg.guide ? `<g opacity="${cfg.guide}">${scene}</g>` : ''}
+    <g>${slots}</g><g class="pz-placed"></g>
+    <path class="pz-hole" d="${pieces[order[0]].d}"/></svg></div>`;
+  st.frame = extraArea.querySelector('#pz-frame');
+  st.board = st.frame.querySelector('.pz-board');
+
+  choicesEl.className = 'choices pz-tray';
+  pzRenderTray();
+  pzRenderPrompt();
+
+  setTimeout(() => { if (pzState === st) Audio_.speak(t('pzStart')); }, 300);
+}
+
+/** Fills the tray with the current step's pieces and wires keys 1-4. */
+function pzRenderTray() {
+  const st = pzState;
+  const opts = st.steps[st.step];
+  choicesEl.innerHTML = '';
+  activeKeyMap = {};
+  opts.forEach((pi, idx) => {
+    const btn = document.createElement('button');
+    btn.className = 'choice-btn pz-piece-btn';
+    btn.innerHTML = `<span class="pz-piece-wrap">${pzPieceSVG(st, pi, 'pzt-')}</span>` +
+      `<span class="choice-keycap">${keycapHTML(String(idx + 1))}</span>`;
+    btn.addEventListener('click', () => pzPick(idx));
+    choicesEl.appendChild(btn);
+    activeKeyMap[String(idx + 1)] = idx;
+  });
+  correctKey = String(opts.indexOf(st.order[st.step]) + 1);
+}
+
+/**
+ * Handles a tray pick (tap or number key).
+ * @param {number} idx - Index into the current tray
+ */
+function pzPick(idx) {
+  const st = pzState;
+  if (!st || st.done || inputLocked) return;
+  const pi = st.steps[st.step][idx];
+  const btn = choicesEl.querySelectorAll('.pz-piece-btn')[idx];
+  if (pi === undefined || !btn) return;
+
+  if (pi === st.order[st.step]) {
+    inputLocked = true;
+    pzFly(btn, pi, () => { if (pzState === st) pzPlace(pi); });
+  } else {
+    btn.classList.add('wrong');
+    Audio_.wrong();
+    resetStreak();
+    const oops = t('pzOops');
+    setTimeout(() => { if (pzState === st) Audio_.speak(oops[Math.floor(Math.random() * oops.length)]); }, 300);
+    btn.style.pointerEvents = 'none';
+    setTimeout(() => {
+      btn.classList.remove('wrong');
+      btn.style.pointerEvents = '';
+    }, 800);
+  }
+}
+
+/**
+ * Screen mapping for an SVG drawn with preserveAspectRatio "meet":
+ * returns the scale and the top-left offset of its viewBox on screen.
+ */
+function pzScreenMap(svgEl, vbw, vbh) {
+  const r = svgEl.getBoundingClientRect();
+  const k = Math.min(r.width / vbw, r.height / vbh);
+  return { k, left: r.left + (r.width - vbw * k) / 2, top: r.top + (r.height - vbh * k) / 2, rect: r };
+}
+
+/** Animates a tray piece flying into its spot on the board, then calls done. */
+function pzFly(btn, pi, done) {
+  const st = pzState;
+  const svg = btn.querySelector('svg');
+  const p = st.pieces[pi], m = st.margin;
+  const vw = st.cw + 2 * m, vh = st.ch + 2 * m;
+  const from = pzScreenMap(svg, vw, vh);
+  const to = pzScreenMap(st.board, PZ_W, PZ_H);
+  const fr = from.rect;
+
+  const clone = document.createElement('div');
+  clone.className = 'pz-fly';
+  clone.innerHTML = svg.outerHTML.replace(/pzt-/g, 'pzf-');
+  Object.assign(clone.style, { left: fr.left + 'px', top: fr.top + 'px', width: fr.width + 'px', height: fr.height + 'px' });
+  document.body.appendChild(clone);
+  svg.style.visibility = 'hidden';
+  btn.classList.add('correct');
+
+  const dx = to.left + (p.x + st.cw / 2) * to.k - (fr.left + fr.width / 2);
+  const dy = to.top + (p.y + st.ch / 2) * to.k - (fr.top + fr.height / 2);
+  const sc = to.k / from.k;
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    clone.style.transform = `translate(${dx}px, ${dy}px) scale(${sc})`;
+  }));
+  setTimeout(() => { clone.remove(); done(); }, 470);
+}
+
+/** Drops a piece into the board, updates stars, and moves to the next hole. */
+function pzPlace(pi) {
+  const st = pzState;
+  const p = st.pieces[pi];
+  st.board.querySelector('.pz-placed').insertAdjacentHTML('beforeend',
+    `<g clip-path="url(#pzb-${pi})">${st.scene}</g><path class="pz-seam" d="${p.d}"/><path class="pz-flash" d="${p.d}"/>`);
+  Audio_.pop(2600, 0.25);
+  Audio_.correct();
+  st.step++;
+
+  const total = st.order.length;
+  if (st.step >= total) { pzComplete(); return; }
+
+  stars = Math.floor(st.step * MAX_STARS / total);
+  renderStars();
+  streak++;
+  updateStreak();
+  const yay = t('pzYay');
+  Audio_.speak(yay[Math.floor(Math.random() * yay.length)]);
+
+  st.board.querySelector('.pz-hole').setAttribute('d', st.pieces[st.order[st.step]].d);
+  pzRenderTray();
+  pzRenderPrompt();
+  inputLocked = false;
+}
+
+/** The last piece is in: the picture comes alive, then the grand finale. */
+function pzComplete() {
+  const st = pzState;
+  st.done = true;
+  inputLocked = true;
+  activeKeyMap = {};
+  correctKey = null;
+  st.board.innerHTML = `<rect width="${PZ_W}" height="${PZ_H}" fill="#fff8e7"/><g>${st.scene}</g>`;
+  st.board.classList.remove('pz-still');
+  st.frame.classList.add('pz-alive');
+  choicesEl.innerHTML = '';
+  pzRenderPrompt();
+  setKeyHint(`${st.def.emoji} ${lang === 'pt' ? st.def.pt : st.def.name}`);
+  showCelebration();
+  setTimeout(() => {
+    if (pzState !== st) return;
+    Audio_.celebration();
+    Audio_.speak(lang === 'pt' ? st.def.ptSay : st.def.say);
+  }, 350);
+  // One finished puzzle is the whole game: fill the last star → grand finale
+  setTimeout(() => {
+    if (pzState !== st || currentGame !== 'puzzle') return;
+    stars = MAX_STARS - 1;
+    earnStar();
+  }, 2800);
+}

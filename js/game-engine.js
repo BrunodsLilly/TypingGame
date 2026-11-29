@@ -175,6 +175,13 @@ const GAME_LEVELS = {
         { name: 'Rainbow Sky', ptName: 'Céu Arco-Íris', desc: 'Lots of colors!', ptDesc: 'Muitas cores!', emoji: '🌈' },
         { name: 'Tricky Twins', ptName: 'Cores Gêmeas', desc: 'Look-alike colors, fast!', ptDesc: 'Cores parecidas, rápido!', emoji: '⚡' },
     ],
+    puzzle: [
+        { name: 'Two Halves', ptName: 'Duas Metades', desc: '2 big pieces', ptDesc: '2 peças grandes', emoji: '🌓' },
+        { name: 'Four Pieces', ptName: 'Quatro Peças', desc: '4 pieces + picture guide', ptDesc: '4 peças + figura guia', emoji: '🟦' },
+        { name: 'Six Pieces', ptName: 'Seis Peças', desc: '6 pieces + picture guide', ptDesc: '6 peças + figura guia', emoji: '🧩' },
+        { name: 'Nine Pieces', ptName: 'Nove Peças', desc: '9 pieces, faint guide', ptDesc: '9 peças, guia clarinho', emoji: '🔍' },
+        { name: 'Twelve Pieces', ptName: 'Doze Peças', desc: '12 pieces, no guide!', ptDesc: '12 peças, sem guia!', emoji: '🏆' },
+    ],
 };
 
 /**
@@ -235,6 +242,7 @@ function goHome() {
     if (typeof wordCarouselTimer !== 'undefined') clearInterval(wordCarouselTimer);
     if (typeof farmEndSession === 'function') farmEndSession();
     if (typeof balloonEndSession === 'function') balloonEndSession();
+    if (typeof pzEndSession === 'function') pzEndSession();
     updateHomeLevelBadges();
     startHomeTips();
 }
@@ -252,7 +260,9 @@ function toggleLang() {
     Audio_.tap();
     updateLangUI();
     if (currentGame) {
-        nextRound();
+        // A puzzle in progress just re-labels instead of starting over
+        if (currentGame === 'puzzle' && typeof pzRelabel === 'function') pzRelabel();
+        else nextRound();
     }
 }
 
@@ -350,7 +360,7 @@ const GAME_TINTS = {
     animals: '#f1c40f', math: '#e67e22', words: '#1abc9c', patterns: '#e056a0',
     rhymes: '#3dc1d3', memory: '#fd79a8', opposites: '#5DADE2', reading: '#e17055', geometry: '#E8A0BF', korean: '#C0392B',
     numberfun: '#6c5ce7', takeaway: '#16a085', fixword: '#a29bfe', portuguese: '#009c3b',
-    wordsearch: '#a3cb38', farm: '#d35400', balloons: '#ff4757',
+    wordsearch: '#a3cb38', farm: '#d35400', balloons: '#ff4757', puzzle: '#0984e3',
 };
 
 function startGame(game) {
@@ -529,6 +539,9 @@ function describeRound() {
     }
     if (currentGame === 'balloons' && typeof balloonState !== 'undefined' && balloonState) {
         return { label: balloonColorPhrase(balloonState.target), emoji: '🎈' };
+    }
+    if (currentGame === 'puzzle' && typeof pzState !== 'undefined' && pzState) {
+        return { label: lang === 'pt' ? pzState.def.pt : pzState.def.name, emoji: pzState.def.emoji };
     }
     // Some modes (e.g. Math) leave the prompt empty and put the question in
     // the extra area — the key hint bar always describes the round, so fall
@@ -723,6 +736,7 @@ function dispatchRound() {
         case 'wordsearch': wordsearchRound(); break;
         case 'farm':      farmRound();      break;
         case 'balloons':  balloonsRound();  break;
+        case 'puzzle':    puzzleRound();    break;
     }
 }
 
@@ -742,7 +756,7 @@ document.addEventListener('keydown', (e) => {
             openProgressScreen();
             return;
         }
-        const gameMap = { '1': 'colors', '2': 'shapes', '3': 'count', '4': 'letters', '5': 'animals', '6': 'math', '7': 'words', '8': 'patterns', '9': 'rhymes', '0': 'memory', 'e': 'opposites', 'r': 'reading', 'g': 'geometry', 'k': 'korean', 'n': 'numberfun', 't': 'takeaway', 'f': 'fixword', 'p': 'portuguese', 'w': 'wordsearch', 'm': 'farm', 'b': 'balloons' };
+        const gameMap = { '1': 'colors', '2': 'shapes', '3': 'count', '4': 'letters', '5': 'animals', '6': 'math', '7': 'words', '8': 'patterns', '9': 'rhymes', '0': 'memory', 'e': 'opposites', 'r': 'reading', 'g': 'geometry', 'k': 'korean', 'n': 'numberfun', 't': 'takeaway', 'f': 'fixword', 'p': 'portuguese', 'w': 'wordsearch', 'm': 'farm', 'b': 'balloons', 'j': 'puzzle' };
         if (gameMap[key]) {
             // Visual feedback on the card
             const card = document.querySelector(`.game-card[data-key="${key}"]`);
@@ -853,6 +867,13 @@ document.addEventListener('keydown', (e) => {
             e.preventDefault();
             handleBalloonKey(key);
         }
+        return;
+    }
+
+    // Puzzle: number keys go through activeKeyMap below; Space repeats the prompt
+    if (currentGame === 'puzzle' && key === ' ') {
+        e.preventDefault();
+        if (typeof pzSayPrompt === 'function') pzSayPrompt();
         return;
     }
 
