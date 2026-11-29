@@ -4,6 +4,15 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
     <title>Lua's Learning Adventure!</title>
+    <!-- Installable, offline-capable web app (Safari: Share > Add to Home Screen) -->
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#1a1a2e">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
+    <meta name="apple-mobile-web-app-title" content="Lua's Games">
+    <link rel="apple-touch-icon" href="img/icons/apple-touch-icon.png">
+    <link rel="icon" type="image/png" href="img/icons/icon-192.png">
     <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
@@ -87,6 +96,16 @@
 <script src="js/game-engine.js"></script>
 <script src="js/game-rounds.js"></script>
 <script src="js/progress.js"></script>
+<script>
+// Offline support: save the game on the device (see sw.js). Needs HTTPS or localhost.
+if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('sw.js').catch(() => {});
+        // Ask the browser not to evict saved files/progress when space is low.
+        if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    });
+}
+</script>
 
 </body>
 </html>
