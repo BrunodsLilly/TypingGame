@@ -4300,9 +4300,40 @@ function balloonNudgeSpeed(dir) {
   if (balloonSpeedIdx !== before) Audio_.tap();
 }
 
-/** The picker's speed control (an empty shell; balloonRenderSpeedRow fills it). */
+/**
+ * Whether balloons wear their number keycaps. Touch-screen players don't
+ * need the numbers, so the level picker has a toggle to hide them (the number
+ * keys still pop balloons). Remembered in localStorage (`balloonNumbers`).
+ */
+let balloonShowNumbers = true;
+try { balloonShowNumbers = localStorage.getItem('balloonNumbers') !== '0'; } catch (_) { /* ignore */ }
+
+/** Turns the balloon number badges on/off and redraws the toggle. */
+function balloonSetNumbers(on) {
+  balloonShowNumbers = on;
+  try { localStorage.setItem('balloonNumbers', on ? '1' : '0'); } catch (_) { /* ignore */ }
+  balloonRenderNumRow();
+}
+
+/** The picker's settings (empty shells; the render functions fill them). */
 function balloonSpeedPickerHTML() {
-  return '<div class="speed-row" id="speed-row"></div>';
+  return '<div class="speed-row" id="speed-row"></div><div class="num-row" id="num-row"></div>';
+}
+
+/** Draws the "numbers on balloons" toggle into #num-row and wires its tap. */
+function balloonRenderNumRow() {
+  const row = document.getElementById('num-row');
+  if (!row) return;
+  const pt = lang === 'pt';
+  row.innerHTML = `<button class="num-toggle${balloonShowNumbers ? ' num-on' : ''}" aria-pressed="${balloonShowNumbers}">` +
+    `<span class="num-emoji">🔢</span>` +
+    `<span class="num-label">${pt ? 'Números nos balões' : 'Numbers on balloons'}</span>` +
+    `<span class="num-state">${balloonShowNumbers ? (pt ? 'SIM' : 'ON') : (pt ? 'NÃO' : 'OFF')}</span>` +
+    `${keycapHTML('N', 'small')}</button>`;
+  row.querySelector('.num-toggle').addEventListener('click', () => {
+    Audio_.tap();
+    balloonSetNumbers(!balloonShowNumbers);
+  });
 }
 
 /** Draws the speed buttons into #speed-row and wires their taps. */
@@ -4592,7 +4623,7 @@ function balloonsRound() {
   const seq = balloonBuildSeq(cfg, target, others, twins);
   const need = cfg.need;
 
-  extraArea.innerHTML = `<div class="bl-field" id="bl-field">${balloonSceneHTML(target, need)}</div>`;
+  extraArea.innerHTML = `<div class="bl-field${balloonShowNumbers ? '' : ' hide-numbers'}" id="bl-field">${balloonSceneHTML(target, need)}</div>`;
   const field = extraArea.querySelector('#bl-field');
   balloonState = {
     field, layer: field.querySelector('#bl-layer'), cfg, target,
@@ -4615,7 +4646,7 @@ function balloonsRound() {
   promptText.querySelector('.farm-say').addEventListener('click', balloonSayPrompt);
   choicesEl.className = 'choices';
   choicesEl.innerHTML = '';
-  setKeyHint(t('blHint'));
+  setKeyHint(t(balloonShowNumbers ? 'blHint' : 'blHintTouch'));
 
   setTimeout(() => {
     if (currentGame === 'balloons' && balloonState && balloonState.field === field) balloonSayPrompt();

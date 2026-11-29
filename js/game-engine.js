@@ -430,7 +430,7 @@ function showLevelPicker(game) {
         });
     });
 
-    if (game === 'balloons' && typeof balloonRenderSpeedRow === 'function') balloonRenderSpeedRow();
+    if (game === 'balloons' && typeof balloonRenderSpeedRow === 'function') { balloonRenderSpeedRow(); balloonRenderNumRow(); }
 
     setKeyHint(lang === 'pt' ? 'Aperte 1-' + levels.length + ' para escolher!' : 'Press 1-' + levels.length + ' to pick!');
     keyHintBar.style.display = 'flex';
@@ -766,6 +766,12 @@ document.addEventListener('keydown', (e) => {
             homeScreen.classList.add('active');
             keyHintBar.style.display = 'none';
             startHomeTips();
+            return;
+        }
+        // Balloon Pop's number badges: N toggles them
+        if (levelPickingGame === 'balloons' && key === 'n') {
+            balloonSetNumbers(!balloonShowNumbers);
+            Audio_.tap();
             return;
         }
         // Balloon Pop's speed setting: ← slower, → faster
