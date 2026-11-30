@@ -179,6 +179,9 @@ body {
 .game-card.farm { border-color: #d35400;           } .game-card.farm::before { background: #d35400; }
 .game-card.balloons { border-color: #ff4757;       } .game-card.balloons::before { background: #ff4757; }
 .game-card.puzzle { border-color: #0984e3;         } .game-card.puzzle::before { background: #0984e3; }
+.game-card.bus { border-color: #f39c12;            } .game-card.bus::before { background: #f39c12; }
+.game-card.feed { border-color: #20bf6b;           } .game-card.feed::before { background: #20bf6b; }
+.game-card.goodnight { border-color: #3c40c6;      } .game-card.goodnight::before { background: #3c40c6; }
 
 /* ===== Keycap badges ===== */
 .keycap {

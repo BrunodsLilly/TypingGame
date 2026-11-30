@@ -243,6 +243,10 @@ function goHome() {
     if (typeof farmEndSession === 'function') farmEndSession();
     if (typeof balloonEndSession === 'function') balloonEndSession();
     if (typeof pzEndSession === 'function') pzEndSession();
+    if (typeof busEndSession === 'function') busEndSession();
+    if (typeof feedEndSession === 'function') feedEndSession();
+    if (typeof goodnightEndSession === 'function') goodnightEndSession();
+    Audio_.stopMusic();
     updateHomeLevelBadges();
     startHomeTips();
 }
@@ -361,6 +365,7 @@ const GAME_TINTS = {
     rhymes: '#3dc1d3', memory: '#fd79a8', opposites: '#5DADE2', reading: '#e17055', geometry: '#E8A0BF', korean: '#C0392B',
     numberfun: '#6c5ce7', takeaway: '#16a085', fixword: '#a29bfe', portuguese: '#009c3b',
     wordsearch: '#a3cb38', farm: '#d35400', balloons: '#ff4757', puzzle: '#0984e3',
+    bus: '#f39c12', feed: '#20bf6b', goodnight: '#3c40c6',
 };
 
 function startGame(game) {
@@ -493,6 +498,11 @@ function earnStar() {
     updateStreak();
     if (stars >= MAX_STARS) {
         if (typeof Progress !== 'undefined') Progress.recordFinale(currentGame);
+        // Goodnight Farm ends with its own calm, quiet bedtime finale
+        if (currentGame === 'goodnight' && typeof goodnightFinale === 'function') {
+            goodnightFinale();
+            return;
+        }
         setTimeout(() => {
             showGrandFinale();
             Audio_.celebration();
@@ -737,6 +747,9 @@ function dispatchRound() {
         case 'farm':      farmRound();      break;
         case 'balloons':  balloonsRound();  break;
         case 'puzzle':    puzzleRound();    break;
+        case 'bus':       busRound();       break;
+        case 'feed':      feedRound();      break;
+        case 'goodnight': goodnightRound(); break;
     }
 }
 
@@ -756,7 +769,7 @@ document.addEventListener('keydown', (e) => {
             openProgressScreen();
             return;
         }
-        const gameMap = { '1': 'colors', '2': 'shapes', '3': 'count', '4': 'letters', '5': 'animals', '6': 'math', '7': 'words', '8': 'patterns', '9': 'rhymes', '0': 'memory', 'e': 'opposites', 'r': 'reading', 'g': 'geometry', 'k': 'korean', 'n': 'numberfun', 't': 'takeaway', 'f': 'fixword', 'p': 'portuguese', 'w': 'wordsearch', 'm': 'farm', 'b': 'balloons', 'j': 'puzzle' };
+        const gameMap = { '1': 'colors', '2': 'shapes', '3': 'count', '4': 'letters', '5': 'animals', '6': 'math', '7': 'words', '8': 'patterns', '9': 'rhymes', '0': 'memory', 'e': 'opposites', 'r': 'reading', 'g': 'geometry', 'k': 'korean', 'n': 'numberfun', 't': 'takeaway', 'f': 'fixword', 'p': 'portuguese', 'w': 'wordsearch', 'm': 'farm', 'b': 'balloons', 'j': 'puzzle', 'u': 'bus', 'y': 'feed', 'z': 'goodnight' };
         if (gameMap[key]) {
             // Visual feedback on the card
             const card = document.querySelector(`.game-card[data-key="${key}"]`);
@@ -873,6 +886,17 @@ document.addEventListener('keydown', (e) => {
             e.preventDefault();
             handleBalloonKey(key);
         }
+        return;
+    }
+
+    // Toddler games (Wheels on the Bus, Feed the Animals, Goodnight Farm):
+    // every key does something, so keyboard mashing is always rewarded
+    if (currentGame === 'bus' || currentGame === 'feed' || currentGame === 'goodnight') {
+        if (key === ' ') e.preventDefault();
+        if (e.repeat) return;
+        if (currentGame === 'bus') handleBusKey(key);
+        else if (currentGame === 'feed') handleFeedKey(key);
+        else handleGoodnightKey(key);
         return;
     }
 
