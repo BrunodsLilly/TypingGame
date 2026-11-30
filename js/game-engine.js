@@ -266,6 +266,8 @@ function toggleLang() {
     if (currentGame) {
         // A puzzle in progress just re-labels instead of starting over
         if (currentGame === 'puzzle' && typeof pzRelabel === 'function') pzRelabel();
+        // The toddler games may re-label in place too (busRelabel, feedRelabel, goodnightRelabel)
+        else if (typeof window[currentGame + 'Relabel'] === 'function') window[currentGame + 'Relabel']();
         else nextRound();
     }
 }
