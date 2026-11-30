@@ -5443,6 +5443,22 @@ function pzPiecePath(r, c, g) {
   return d + ' Z';
 }
 
+/**
+ * The "sparkly spot": a glowing halo, a pulsing yellow fill, pink marching
+ * dashes around the jigsaw outline, and twinkling stars in the middle, so
+ * the empty spot to fill stands out from every other slot on the board.
+ */
+function pzHoleHTML(st, i) {
+  const p = st.pieces[i];
+  const cx = p.x + st.cw / 2, cy = p.y + st.ch / 2, r = Math.min(st.cw, st.ch) * 0.13;
+  const star = (x, y, rr, delay) =>
+    `<polygon class="pz-hole-anim pz-hole-star" style="animation-delay:${delay}s" points="${pzStarPts(x, y, rr)}"/>`;
+  return `<path class="pz-hole-anim pz-hole-glow" d="${p.d}"/>` +
+    `<path class="pz-hole-anim pz-hole-fill" d="${p.d}"/>` +
+    `<path class="pz-hole-anim pz-hole-dash" d="${p.d}"/>` +
+    star(cx, cy, r, 0) + star(cx - r * 1.6, cy - r * 1.1, r * 0.55, -0.35) + star(cx + r * 1.5, cy + r * 1.0, r * 0.65, -0.7);
+}
+
 /** Standalone SVG for one piece (used in the tray and while flying). */
 function pzPieceSVG(st, i, prefix) {
   const p = st.pieces[i], m = st.margin;
@@ -5527,7 +5543,7 @@ function puzzleRound() {
     <rect width="${PZ_W}" height="${PZ_H}" fill="#fff8e7"/>
     ${cfg.guide ? `<g opacity="${cfg.guide}">${scene}</g>` : ''}
     <g>${slots}</g><g class="pz-placed"></g>
-    <path class="pz-hole" d="${pieces[order[0]].d}"/></svg></div>`;
+    <g class="pz-hole">${pzHoleHTML(st, order[0])}</g></svg></div>`;
   st.frame = extraArea.querySelector('#pz-frame');
   st.board = st.frame.querySelector('.pz-board');
 
@@ -5641,7 +5657,7 @@ function pzPlace(pi) {
   const yay = t('pzYay');
   Audio_.speak(yay[Math.floor(Math.random() * yay.length)]);
 
-  st.board.querySelector('.pz-hole').setAttribute('d', st.pieces[st.order[st.step]].d);
+  st.board.querySelector('.pz-hole').innerHTML = pzHoleHTML(st, st.order[st.step]);
   pzRenderTray();
   pzRenderPrompt();
   inputLocked = false;
