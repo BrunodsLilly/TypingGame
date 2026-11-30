@@ -1862,6 +1862,39 @@ body.kb-open .screen.game-screen { padding-bottom: 240px; }
     20% { opacity: 1; transform: translate(-50%, -10px) scale(1.2); }
     100% { opacity: 0; transform: translate(-50%, -70px) scale(1); }
 }
+/* Comic speech bubble ("Moo!") over a touched animal */
+.farm-bubble {
+    position: absolute;
+    z-index: 401;
+    padding: 0.25em 0.7em;
+    border: 3px solid #4a2c1d;
+    border-radius: 1.2em;
+    background: #fff;
+    color: #4a2c1d;
+    font-size: clamp(1.1rem, 3.4vw, 1.7rem);
+    font-weight: 900;
+    white-space: nowrap;
+    pointer-events: none;
+    transform: translate(-50%, -100%);
+    animation: farmBubble 1.6s ease-out forwards;
+}
+.farm-bubble::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    bottom: -12px;
+    margin-left: -9px;
+    border: 9px solid transparent;
+    border-top-color: #4a2c1d;
+    border-bottom: 0;
+}
+@keyframes farmBubble {
+    0% { opacity: 0; transform: translate(-50%, -80%) scale(0.3); }
+    15% { opacity: 1; transform: translate(-50%, -100%) scale(1.15); }
+    25% { transform: translate(-50%, -100%) scale(1); }
+    80% { opacity: 1; transform: translate(-50%, -110%) scale(1); }
+    100% { opacity: 0; transform: translate(-50%, -120%) scale(0.9); }
+}
 .farm-heart {
     position: absolute;
     z-index: 400;
