@@ -118,7 +118,7 @@ const I18N = {
         homeTips: [
             'Press a key to play!',
             'Press S to see your progress!',
-            '22 games to explore!',
+            '25 games to explore!',
             'Build a picture puzzle!',
             'Pop the balloons!',
             'Visit Old MacDonald\'s farm!',
@@ -140,6 +140,7 @@ const I18N = {
             rhymes: 'Rhymes', memory: 'Memory', opposites: 'Opposites', reading: 'Reading', geometry: 'Geometry',
             korean: 'Korean', numberfun: 'More & Less', takeaway: 'Take Away', fixword: 'Fix the Word',
             portuguese: 'Portuguese', wordsearch: 'Word Search', farm: 'Old MacDonald', balloons: 'Balloon Pop', puzzle: 'Puzzles',
+            bus: 'Wheels on the Bus', feed: 'Feed the Animals', goodnight: 'Goodnight Farm',
         },
     },
     pt: {
@@ -246,7 +247,7 @@ const I18N = {
         homeTips: [
             'Aperte uma tecla para jogar!',
             'Aperte S para ver seu progresso!',
-            '22 jogos para explorar!',
+            '25 jogos para explorar!',
             'Monte um quebra-cabe\u00E7a!',
             'Estoure os bal\u00F5es!',
             'Visite a fazenda do Seu Lobato!',
@@ -268,6 +269,7 @@ const I18N = {
             rhymes: 'Rimas', memory: 'Mem\u00F3ria', opposites: 'Opostos', reading: 'Leitura', geometry: 'Geometria',
             korean: 'Coreano', numberfun: 'Mais e Menos', takeaway: 'Tirar', fixword: 'Consertar',
             portuguese: 'Português', wordsearch: 'Caça-Palavras', farm: 'Fazenda', balloons: 'Balões', puzzle: 'Quebra-Cabeça',
+            bus: 'Rodas do Ônibus', feed: 'Hora de Comer', goodnight: 'Boa Noite, Fazenda',
         },
     }
 };

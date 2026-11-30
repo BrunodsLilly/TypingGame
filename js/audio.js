@@ -11,7 +11,9 @@
  *   wrong: () => void,
  *   celebration: () => void,
  *   tap: () => void,
- *   melody: (notes: Array<[number, number]>, beat?: number) => number,
+ *   melody: (notes: Array<[number, number]>, beat?: number, vol?: number, type?: OscillatorType) => number,
+ *   stopMusic: () => void,
+ *   tone: (freq: number, dur: number, type?: OscillatorType, vol?: number) => void,
  *   pop: (freq?: number, vol?: number) => void,
  *   speak: (text: string, rate?: number, language?: string) => void,
  *   toggle: () => boolean,
@@ -86,19 +88,36 @@ const Audio_ = (() => {
         setTimeout(() => tone(1047, 0.3), 240);
     }
 
+    /** @type {number[]} Pending note timeouts of tunes still playing */
+    let musicTimers = [];
+
     /**
-     * Plays a music-box style tune.
+     * Plays a music-box style tune. A frequency of 0 is a rest.
      * @param {Array<[number, number]>} notes - [frequency Hz, beats] pairs
      * @param {number} [beat=0.25] - Seconds per beat
+     * @param {number} [vol=0.2] - Gain per note (0-1); lower for lullabies
+     * @param {OscillatorType} [type='triangle'] - Oscillator waveform
      * @returns {number} Total length in seconds
      */
-    function melody(notes, beat = 0.25) {
+    function melody(notes, beat = 0.25, vol = 0.2, type = 'triangle') {
         let at = 0;
         notes.forEach(([freq, beats]) => {
-            setTimeout(() => tone(freq, beats * beat * 0.95, 'triangle', 0.2), at * 1000);
+            if (freq > 0) {
+                const id = setTimeout(() => {
+                    musicTimers = musicTimers.filter(x => x !== id);
+                    tone(freq, beats * beat * 0.95, type, vol);
+                }, at * 1000);
+                musicTimers.push(id);
+            }
             at += beats * beat;
         });
         return at;
+    }
+
+    /** Silences any tune still queued by melody() (e.g. when leaving a game). */
+    function stopMusic() {
+        musicTimers.forEach(clearTimeout);
+        musicTimers = [];
     }
 
     /**
@@ -213,7 +232,7 @@ const Audio_ = (() => {
     initVoice();
     ['pointerdown', 'touchend', 'mousedown', 'keydown'].forEach(ev =>
         window.addEventListener(ev, unlockAudio, { passive: true }));
-    return { correct, wrong, celebration, tap, melody, pop, speak, toggle, get enabled() { return soundEnabled; } };
+    return { correct, wrong, celebration, tap, melody, stopMusic, tone, pop, speak, toggle, get enabled() { return soundEnabled; } };
 })();
 
 // Sound button
