@@ -923,10 +923,28 @@ document.addEventListener('keydown', (e) => {
 // Tracking the first touch by identifier and swallowing every other
 // concurrent touch keeps the real tap working no matter what else is
 // resting on the glass.
+//
+// The guard must never trust its own bookkeeping blindly: when the element
+// a finger is on gets removed mid-touch (a tray redraw, a popped balloon,
+// the next round's buttons), the browser sends that finger's touchend to
+// the detached element, where it never bubbles up to `document`. A stale
+// primaryTouchId would then swallow every tap in the app until a reload.
+// So each touch event re-checks `e.touches` (every finger really on the
+// glass right now) and drops a primary that is no longer there.
 if (('ontouchstart' in window) || navigator.maxTouchPoints > 0) {
     let primaryTouchId = null;
 
+    /** Forgets the primary touch if that finger is no longer on the screen. */
+    const syncPrimary = (e) => {
+        if (primaryTouchId === null) return;
+        for (const t of e.touches) {
+            if (t.identifier === primaryTouchId) return;
+        }
+        primaryTouchId = null;
+    };
+
     document.addEventListener('touchstart', (e) => {
+        syncPrimary(e);
         if (primaryTouchId === null) {
             primaryTouchId = e.changedTouches[0].identifier;
             return;
@@ -939,6 +957,7 @@ if (('ontouchstart' in window) || navigator.maxTouchPoints > 0) {
         for (const t of e.changedTouches) {
             if (t.identifier === primaryTouchId) primaryTouchId = null;
         }
+        syncPrimary(e);
     };
     document.addEventListener('touchend', releasePrimary, { capture: true });
     document.addEventListener('touchcancel', releasePrimary, { capture: true });

@@ -5643,24 +5643,33 @@ function pzPlace(pi) {
   const p = st.pieces[pi];
   st.board.querySelector('.pz-placed').insertAdjacentHTML('beforeend',
     `<g clip-path="url(#pzb-${pi})">${st.scene}</g><path class="pz-seam" d="${p.d}"/><path class="pz-flash" d="${p.d}"/>`);
-  Audio_.pop(2600, 0.25);
-  Audio_.correct();
   st.step++;
 
   const total = st.order.length;
-  if (st.step >= total) { pzComplete(); return; }
+  const finished = st.step >= total;
+  if (!finished) {
+    // Game state and the next tray first, so the tray is always unlocked
+    // even if a sound call fails on some device.
+    stars = Math.floor(st.step * MAX_STARS / total);
+    renderStars();
+    streak++;
+    updateStreak();
+    st.board.querySelector('.pz-hole').innerHTML = pzHoleHTML(st, st.order[st.step]);
+    pzRenderTray();
+    pzRenderPrompt();
+    inputLocked = false;
+  }
 
-  stars = Math.floor(st.step * MAX_STARS / total);
-  renderStars();
-  streak++;
-  updateStreak();
-  const yay = t('pzYay');
-  Audio_.speak(yay[Math.floor(Math.random() * yay.length)]);
+  try {
+    Audio_.pop(2600, 0.25);
+    Audio_.correct();
+    if (!finished) {
+      const yay = t('pzYay');
+      Audio_.speak(yay[Math.floor(Math.random() * yay.length)]);
+    }
+  } catch (_) { /* sound is a bonus — never let it block the game */ }
 
-  st.board.querySelector('.pz-hole').innerHTML = pzHoleHTML(st, st.order[st.step]);
-  pzRenderTray();
-  pzRenderPrompt();
-  inputLocked = false;
+  if (finished) pzComplete();
 }
 
 /** The last piece is in: the picture comes alive, then the grand finale. */
