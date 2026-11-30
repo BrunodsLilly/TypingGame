@@ -2111,7 +2111,7 @@ body.kb-open .screen.game-screen { padding-bottom: 240px; }
     overflow: hidden;
 }
 /* Pieces stay still while building (so neighbors line up); the finished picture comes alive */
-.pz-still *:not(.pz-hole):not(.pz-flash) { animation: none !important; }
+.pz-still *:not(.pz-hole-anim):not(.pz-flash) { animation: none !important; }
 .pz-slot {
     fill: none;
     stroke: rgba(74, 44, 29, 0.35);
@@ -2125,17 +2125,45 @@ body.kb-open .screen.game-screen { padding-bottom: 240px; }
     stroke-width: 1;
     vector-effect: non-scaling-stroke;
 }
-.pz-hole {
-    fill: #fff;
-    stroke: #ffd32a;
-    stroke-width: 4;
+/* The sparkly spot: halo + pulsing fill + marching dashes + twinkling stars */
+.pz-hole-glow {
+    fill: none;
+    stroke: #fff;
+    stroke-width: 16;
     stroke-linejoin: round;
     vector-effect: non-scaling-stroke;
-    animation: pzHole 0.9s ease-in-out infinite alternate;
+    animation: pzHoleGlow 0.8s ease-in-out infinite alternate;
 }
-@keyframes pzHole {
-    from { fill-opacity: 0.15; stroke-opacity: 0.55; }
-    to   { fill-opacity: 0.6;  stroke-opacity: 1; }
+.pz-hole-fill {
+    fill: #ffe14d;
+    animation: pzHoleFill 0.8s ease-in-out infinite alternate;
+}
+.pz-hole-dash {
+    fill: none;
+    stroke: #ff2e88;
+    stroke-width: 5;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+    stroke-dasharray: 12 9;
+    vector-effect: non-scaling-stroke;
+    animation: pzHoleMarch 0.7s linear infinite;
+}
+.pz-hole-star {
+    fill: #fff;
+    stroke: #ff2e88;
+    stroke-width: 2;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: pzHoleStar 1s ease-in-out infinite;
+}
+@keyframes pzHoleGlow  { from { stroke-opacity: 0.35; } to { stroke-opacity: 0.95; } }
+@keyframes pzHoleFill  { from { fill-opacity: 0.45; } to { fill-opacity: 0.9; } }
+@keyframes pzHoleMarch { to { stroke-dashoffset: -21; } }
+@keyframes pzHoleStar {
+    0%, 100% { transform: scale(0.55) rotate(0deg); opacity: 0.6; }
+    50%      { transform: scale(1.15) rotate(36deg); opacity: 1; }
 }
 .pz-flash {
     fill: #fff;
