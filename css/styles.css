@@ -1424,6 +1424,36 @@ body.kb-open .screen.game-screen { padding-bottom: 240px; }
 .speed-emoji { font-size: clamp(1.5rem, 5vw, 2rem); }
 .speed-name { font-size: 0.8rem; font-weight: 700; }
 
+/* Balloon Pop: toggle for the number badges (hide them on touch screens) */
+.num-row { width: 100%; padding: 4px 8px 0; }
+.num-toggle {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    background: var(--card);
+    border: 3px solid var(--card-light);
+    border-radius: 16px;
+    color: white;
+    font-weight: 700;
+    cursor: pointer;
+    transition: transform 0.12s, border-color 0.2s;
+}
+.num-toggle:active { transform: scale(0.97); }
+.num-toggle.num-on { border-color: #ff4757; }
+.num-emoji { font-size: 1.5rem; }
+.num-label { flex: 1; text-align: left; font-size: 0.95rem; }
+.num-state {
+    padding: 3px 10px;
+    border-radius: 10px;
+    font-size: 0.8rem;
+    background: rgba(255,255,255,0.12);
+    color: rgba(255,255,255,0.6);
+}
+.num-toggle.num-on .num-state { background: #ff4757; color: #fff; }
+.bl-field.hide-numbers .bl-key { display: none; }
+
 /* Level badge on home cards */
 .card-level-badge {
     font-size: 0.65rem;
