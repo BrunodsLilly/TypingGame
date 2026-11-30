@@ -773,10 +773,22 @@ const ANIMALS_DATA = [
 ];
 
 /**
- * Sets up an Animals round: picks a target animal by its sound,
- * shows 4 emoji choices, maps keys 1-4, and speaks the prompt.
+ * Sets up an Animals round. Level 1 ("Who Says?") is the classic four-choice
+ * quiz; level 2 ("Animal Farm") sends Old MacDonald's cartoon animals
+ * wandering the farm and the child touches the one that makes the sound.
  */
 function animalsRound() {
+  if (getLevel('animals') === 1) { animalSoundsRound(); return; }
+  // Classic quiz: make sure no farm from an earlier round is still running
+  if (typeof farmStop === 'function') { farmStop(); farmState = null; }
+  animalsQuizRound();
+}
+
+/**
+ * "Who Says?" level: picks a target animal by its sound,
+ * shows 4 emoji choices, maps keys 1-4, and speaks the prompt.
+ */
+function animalsQuizRound() {
   const correct = ANIMALS_DATA[Math.floor(Math.random() * ANIMALS_DATA.length)];
   const options = pickN(ANIMALS_DATA, 4, correct);
   const correctIdx = options.indexOf(correct);
@@ -3811,8 +3823,10 @@ const FARM_Y_MAX = 0.95;
 /**
  * State for the current farm round. Each animal tracks its position
  * (x = center, y = feet, as fractions of the field), velocity, and whether
- * it's pausing to graze.
- * @type {{field: HTMLElement, animals: Array<{kind: object, color: object, el: HTMLElement, x: number, y: number, vx: number, vy: number, idle: boolean, timer: number, frozen: boolean, oops: boolean}>, targetIdx: number, speed: number, pauseChance: number, wrong: number, raf: number|null, last: number}|null}
+ * it's pausing to graze. `game` is the mode that owns the farm ('farm', or
+ * 'animals' for its Animal Farm level); `mode` is what the prompt names:
+ * 'color' ("Touch the red dog!") or 'sound' ("Who says moo?").
+ * @type {{game: string, mode: 'color'|'sound', field: HTMLElement, animals: Array<{kind: object, color: object, el: HTMLElement, x: number, y: number, vx: number, vy: number, idle: boolean, timer: number, frozen: boolean, oops: boolean}>, targetIdx: number, speed: number, pauseChance: number, wrong: number, raf: number|null, last: number}|null}
  */
 let farmState = null;
 
@@ -3822,9 +3836,44 @@ let farmScore = 0;
 /** True once the Old MacDonald tune has played this session. */
 let farmSongPlayed = false;
 
-/** Best farm score ever, persisted to localStorage. */
+/** localStorage key holding the best score for each game that uses the farm. */
+const FARM_BEST_KEYS = { farm: 'farmBest', animals: 'animalFarmBest' };
+
+/** Best score ever for the game currently on the farm (loaded each round). */
 let farmBest = 0;
-try { farmBest = parseInt(localStorage.getItem('farmBest')) || 0; } catch (_) { /* ignore */ }
+
+/** Reads the saved best score for a game that uses the farm. */
+function farmLoadBest(game) {
+  try { return parseInt(localStorage.getItem(FARM_BEST_KEYS[game])) || 0; } catch (_) { return 0; }
+}
+
+/**
+ * Natural coats for the Animal Farm level, where the sound (not a color)
+ * is the clue: a tan dog, ginger cat, pink pig, brown cow…
+ */
+const FARM_NATURAL_HEX = {
+  dog: '#c8915a', cat: '#ff9f43', pig: '#ffb0c8', cow: '#a1887f',
+  duck: '#ffd93d', sheep: '#f7f3ea', chicken: '#fff6e6',
+};
+
+/** An animal's sound in the current language. */
+function farmSound(kind) {
+  return lang === 'pt' ? kind.ptSound : kind.sound;
+}
+
+/**
+ * Names a farm animal for speech. Color mode: "red dog" (see farmName).
+ * Sound mode: just the animal ("cow"), since every animal there is a
+ * different kind.
+ * @returns {{phrase: string, art: string, colorWord: string, noun: string}}
+ */
+function farmAnimalName(a) {
+  if (farmState && farmState.mode === 'sound') {
+    const noun = lang === 'pt' ? a.kind.pt : a.kind.name;
+    return { phrase: noun, art: lang === 'pt' ? (a.kind.g === 'f' ? 'a' : 'o') : 'the', colorWord: '', noun };
+  }
+  return farmName(a.kind, a.color);
+}
 
 /**
  * Names an animal in the current language.
@@ -3840,9 +3889,10 @@ function farmName(kind, color) {
   return { phrase: `${color.name} ${kind.name}`, art: 'the', colorWord: color.name, noun: kind.name };
 }
 
-/** The spoken "Touch the red dog!" prompt for the current target. */
+/** The spoken "Touch the red dog!" (or "Who says moo?") prompt for the current target. */
 function farmPromptSpeech() {
   const a = farmState.animals[farmState.targetIdx];
+  if (farmState.mode === 'sound') return `${t('whoSays')} ${farmSound(a.kind)}?`;
   const n = farmName(a.kind, a.color);
   return lang === 'pt'
     ? t('farmTouch').replace('%s', `${n.art === 'a' ? 'na' : 'no'} ${n.phrase}`)
@@ -3969,13 +4019,46 @@ function farmRound() {
   farmStop();
   const level = getLevel('farm');
   const hard = stars >= 3;
-  const group = farmPickGroup(level, hard);
+  farmStartRound({
+    game: 'farm', mode: 'color',
+    group: farmPickGroup(level, hard),
+    speed: [0.045, 0.07, 0.095][level] * (hard ? 1.3 : 1),
+    step: [0.5, 0.42, 0.34][level],
+    pauseChance: [0.45, 0.3, 0.2][level],
+  });
+}
+
+/**
+ * Animals game, level 2 ("Animal Farm"): Old MacDonald's animals, in their
+ * natural coats, wander the farm and the child touches (or presses the
+ * number of) the one that makes the sound — "Who says moo?". Every animal
+ * is a different kind, so the sound alone picks it out. 3 animals at first;
+ * at 3+ stars, 4 animals that move faster.
+ */
+function animalSoundsRound() {
+  farmStop();
+  const hard = stars >= 3;
+  const kinds = shuffle(FARM_ANIMALS).slice(0, hard ? 4 : 3); // target first
+  farmStartRound({
+    game: 'animals', mode: 'sound',
+    group: kinds.map(kind => ({ kind, color: { name: kind.name, pt: kind.pt, ptF: kind.pt, hex: FARM_NATURAL_HEX[kind.name] } })),
+    speed: hard ? 0.065 : 0.045,
+    step: hard ? 0.42 : 0.5,
+    pauseChance: hard ? 0.3 : 0.45,
+  });
+}
+
+/**
+ * Builds the farm and its wandering animals and starts the animation loop.
+ * Shared by Old MacDonald and the Animals game's Animal Farm level.
+ * @param {{game: string, mode: 'color'|'sound', group: Array<{kind: object, color: object}>, speed: number, step: number, pauseChance: number}} opts
+ *   `group` lists the animals with the target first.
+ */
+function farmStartRound({ game, mode, group, speed, step, pauseChance }) {
   const target = group[0];
   const order = shuffle(group);
   const targetIdx = order.indexOf(target);
-
-  const speed = [0.045, 0.07, 0.095][level] * (hard ? 1.3 : 1);
-  const step = [0.5, 0.42, 0.34][level];
+  farmBest = farmLoadBest(game);
 
   let html = `<div class="farm-field" id="farm-field">${farmSceneHTML()}`;
   const n = order.length;
@@ -3999,17 +4082,23 @@ function farmRound() {
 
   const field = extraArea.querySelector('#farm-field');
   animals.forEach((a, i) => { a.el = field.querySelector(`.farm-animal[data-idx="${i}"]`); });
-  farmState = { field, animals, targetIdx, speed, pauseChance: [0.45, 0.3, 0.2][level], wrong: 0, raf: null, last: performance.now() };
+  farmState = { game, mode, field, animals, targetIdx, speed, pauseChance, wrong: 0, raf: null, last: performance.now() };
   field.addEventListener('pointerdown', farmPointer);
   farmRender();
 
-  // Prompt: "Touch the [red] dog!" with the color word highlighted
-  const nm = farmName(target.kind, target.color);
-  const hl = `<span class="prompt-highlight farm-color-word" style="background:${target.color.hex}">${nm.colorWord}</span>`;
-  const phraseHTML = lang === 'pt' ? `${nm.noun} ${hl}` : `${hl} ${nm.noun}`;
-  const lead = lang === 'pt' ? `${nm.art === 'a' ? 'na' : 'no'} ${phraseHTML}` : phraseHTML;
   promptEmoji.textContent = '';
-  promptText.innerHTML = `<span class="farm-prompt-emoji">${target.kind.emoji}</span> ${t('farmTouch').replace('%s', lead)} <button class="farm-say" aria-label="say again">🔊</button>`;
+  const sayBtn = '<button class="farm-say" aria-label="say again">🔊</button>';
+  if (mode === 'sound') {
+    // Prompt: "Who says "moo"?" — no picture, the sound is the whole clue
+    promptText.innerHTML = `${t('whoSays')} <b>"${farmSound(target.kind)}"</b>? ${sayBtn}`;
+  } else {
+    // Prompt: "Touch the [red] dog!" with the color word highlighted
+    const nm = farmName(target.kind, target.color);
+    const hl = `<span class="prompt-highlight farm-color-word" style="background:${target.color.hex}">${nm.colorWord}</span>`;
+    const phraseHTML = lang === 'pt' ? `${nm.noun} ${hl}` : `${hl} ${nm.noun}`;
+    const lead = lang === 'pt' ? `${nm.art === 'a' ? 'na' : 'no'} ${phraseHTML}` : phraseHTML;
+    promptText.innerHTML = `<span class="farm-prompt-emoji">${target.kind.emoji}</span> ${t('farmTouch').replace('%s', lead)} ${sayBtn}`;
+  }
   promptText.querySelector('.farm-say').addEventListener('click', farmSayPrompt);
   choicesEl.className = 'choices';
   choicesEl.innerHTML = '';
@@ -4023,7 +4112,7 @@ function farmRound() {
     delay = Audio_.melody(OLD_MACDONALD_TUNE, 0.26) * 1000 + 300;
   }
   setTimeout(() => {
-    if (currentGame === 'farm' && farmState && farmState.field === field) farmSayPrompt();
+    if (currentGame === game && farmState && farmState.field === field) farmSayPrompt();
   }, delay);
 
   farmState.raf = requestAnimationFrame(farmTick);
@@ -4166,6 +4255,24 @@ function farmPop(a, text) {
 }
 
 /**
+ * Pops a comic speech bubble ("Moo!") above a touched animal.
+ * @param {object} a - Animal from farmState.animals
+ * @param {string} text
+ */
+function farmBubble(a, text) {
+  const field = farmState.field;
+  field.querySelectorAll('.farm-bubble').forEach(b => b.remove());
+  const r = a.el.querySelector('svg').getBoundingClientRect(), fr = field.getBoundingClientRect();
+  const bubble = document.createElement('div');
+  bubble.className = 'farm-bubble';
+  bubble.textContent = text;
+  bubble.style.left = Math.min(fr.width - 60, Math.max(60, r.left + r.width / 2 - fr.left)) + 'px';
+  bubble.style.top = (r.top - fr.top - 22) + 'px'; // clear of the number badge
+  field.appendChild(bubble);
+  setTimeout(() => bubble.remove(), 1600);
+}
+
+/**
  * Checks the touched animal. Correct: it hops for joy, points float up,
  * a star is earned, and it "speaks" (The red dog says woof woof!).
  * Wrong: it shakes its head, and the child hears what it actually was.
@@ -4182,7 +4289,9 @@ function selectFarmAnimal(idx) {
     setTimeout(() => keycap.classList.remove('pressed-anim'), 150);
   }
 
-  const nm = farmName(a.kind, a.color);
+  const nm = farmAnimalName(a);
+  const sound = farmSound(a.kind);
+  farmBubble(a, sound.charAt(0).toUpperCase() + sound.slice(1) + '!');
   if (idx === st.targetIdx) {
     inputLocked = true;
     a.frozen = true;
@@ -4201,7 +4310,7 @@ function selectFarmAnimal(idx) {
     }
     if (farmScore > farmBest) {
       farmBest = farmScore;
-      try { localStorage.setItem('farmBest', String(farmBest)); } catch (_) { /* ignore */ }
+      try { localStorage.setItem(FARM_BEST_KEYS[st.game], String(farmBest)); } catch (_) { /* ignore */ }
       const bestEl = st.field.querySelector('#farm-best');
       if (bestEl) bestEl.textContent = farmBest;
     }
@@ -4212,7 +4321,7 @@ function selectFarmAnimal(idx) {
     earnStar();
 
     const who = lang === 'pt' ? `${nm.art === 'a' ? 'A' : 'O'} ${nm.phrase}` : nm.phrase;
-    const says = t('farmSays').replace('%s', who).replace('%s', lang === 'pt' ? a.kind.ptSound : a.kind.sound);
+    const says = t('farmSays').replace('%s', who).replace('%s', sound);
     setTimeout(() => Audio_.speak(says), 400);
 
     setTimeout(() => {
@@ -4232,7 +4341,11 @@ function selectFarmAnimal(idx) {
     Audio_.wrong();
     resetStreak();
     const which = lang === 'pt' ? `${nm.art === 'a' ? 'Essa é a' : 'Esse é o'} ${nm.phrase}` : nm.phrase;
-    setTimeout(() => Audio_.speak(t('farmOops').replace('%s', which)), 300);
+    // Animal Farm: the wrong animal still teaches its own sound
+    const oops = st.mode === 'sound'
+      ? t('animalOops').replace('%s', which).replace('%s', sound)
+      : t('farmOops').replace('%s', which);
+    setTimeout(() => Audio_.speak(oops), 300);
     setTimeout(() => {
       a.oops = false;
       a.el.classList.remove('oops');
