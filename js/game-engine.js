@@ -114,6 +114,10 @@ function mulberry32(seed) {
  * @type {Object<string, Array<{name: string, ptName: string, desc: string, ptDesc: string, emoji: string}>>}
  */
 const GAME_LEVELS = {
+    animals: [
+        { name: 'Who Says?', ptName: 'Quem Faz?', desc: 'Hear a sound, pick the animal', ptDesc: 'Ouça o som, escolha o bicho', emoji: '🔊' },
+        { name: 'Animal Farm', ptName: 'Fazenda dos Bichos', desc: 'Touch the animal that makes the sound!', ptDesc: 'Toque no bicho que faz o som!', emoji: '🐮' },
+    ],
     count: [
         { name: 'Count Things', ptName: 'Contar', desc: 'Count 1-10', ptDesc: 'Conte 1-10', emoji: '🔢' },
         { name: 'Moving Mix', ptName: 'Mistura', desc: 'Count one kind!', ptDesc: 'Conte um tipo!', emoji: '🦋' },
@@ -188,6 +192,13 @@ const GAME_LEVELS = {
         { name: 'Pack Your Bag', ptName: 'Arrumar a Mochila', desc: 'What goes to school?', ptDesc: 'O que vai pra escola?', emoji: '🎒' },
         { name: 'Weather Ready', ptName: 'Roupa do Tempo', desc: 'Sun, rain or snow?', ptDesc: 'Sol, chuva ou neve?', emoji: '☂️' },
     ],
+    xmas: [
+        { name: 'Trim the Tree', ptName: 'Enfeite a Árvore', desc: 'Colors + counting', ptDesc: 'Cores + contar', emoji: '🎄' },
+        { name: 'Twinkle Lights', ptName: 'Pisca-Pisca', desc: 'Which light comes next?', ptDesc: 'Qual luzinha vem depois?', emoji: '💡' },
+        { name: 'Build a Snowman', ptName: 'Boneco de Neve', desc: 'Big, medium, small!', ptDesc: 'Grande, médio, pequeno!', emoji: '⛄' },
+        { name: 'Jingle Bells', ptName: 'Sininhos', desc: 'Listen, then ring them back', ptDesc: 'Ouça e toque igual', emoji: '🔔' },
+        { name: "Santa's Sleigh", ptName: 'Trenó do Papai Noel', desc: 'Numbers: find the house!', ptDesc: 'Números: ache a casa!', emoji: '🛷' },
+    ],
 };
 
 /**
@@ -250,6 +261,7 @@ function goHome() {
     if (typeof balloonEndSession === 'function') balloonEndSession();
     if (typeof pzEndSession === 'function') pzEndSession();
     if (typeof scEndSession === 'function') scEndSession();
+    if (typeof xmasEndSession === 'function') xmasEndSession();
     updateHomeLevelBadges();
     startHomeTips();
 }
@@ -267,8 +279,9 @@ function toggleLang() {
     Audio_.tap();
     updateLangUI();
     if (currentGame) {
-        // A puzzle in progress just re-labels instead of starting over
+        // A puzzle (or a Christmas round) in progress just re-labels instead of starting over
         if (currentGame === 'puzzle' && typeof pzRelabel === 'function') pzRelabel();
+        else if (currentGame === 'xmas' && typeof xmasRelabel === 'function') xmasRelabel();
         else nextRound();
     }
 }
@@ -369,6 +382,7 @@ const GAME_TINTS = {
     numberfun: '#6c5ce7', takeaway: '#16a085', fixword: '#a29bfe', portuguese: '#009c3b',
     wordsearch: '#a3cb38', farm: '#d35400', balloons: '#ff4757', puzzle: '#0984e3',
     school: '#f59f00',
+    xmas: '#d62828',
 };
 
 function startGame(game) {
@@ -541,12 +555,17 @@ function describeRound() {
     if (currentGame === 'wordsearch' && typeof wsState !== 'undefined' && wsState) {
         return { label: wsState.target.word, emoji: wsState.target.emoji };
     }
-    if (currentGame === 'farm' && typeof farmState !== 'undefined' && farmState) {
+    if (typeof farmState !== 'undefined' && farmState && farmState.game === currentGame) {
         const a = farmState.animals[farmState.targetIdx];
+        // Animal Farm level: the sound is the question (the emoji would give it away)
+        if (farmState.mode === 'sound') return { label: `${t('whoSays')} "${farmSound(a.kind)}"?`, emoji: '🔊' };
         return { label: farmName(a.kind, a.color).phrase, emoji: a.kind.emoji };
     }
     if (currentGame === 'balloons' && typeof balloonState !== 'undefined' && balloonState) {
         return { label: balloonColorPhrase(balloonState.target), emoji: '🎈' };
+    }
+    if (currentGame === 'xmas' && typeof xmasState !== 'undefined' && xmasState) {
+        return xmasDescribe();
     }
     if (currentGame === 'puzzle' && typeof pzState !== 'undefined' && pzState) {
         return { label: lang === 'pt' ? pzState.def.pt : pzState.def.name, emoji: pzState.def.emoji };
@@ -749,6 +768,7 @@ function dispatchRound() {
         case 'balloons':  balloonsRound();  break;
         case 'puzzle':    puzzleRound();    break;
         case 'school':    schoolRound();    break;
+        case 'xmas':      xmasRound();      break;
     }
 }
 
@@ -768,7 +788,7 @@ document.addEventListener('keydown', (e) => {
             openProgressScreen();
             return;
         }
-        const gameMap = { '1': 'colors', '2': 'shapes', '3': 'count', '4': 'letters', '5': 'animals', '6': 'math', '7': 'words', '8': 'patterns', '9': 'rhymes', '0': 'memory', 'e': 'opposites', 'r': 'reading', 'g': 'geometry', 'k': 'korean', 'n': 'numberfun', 't': 'takeaway', 'f': 'fixword', 'p': 'portuguese', 'w': 'wordsearch', 'm': 'farm', 'b': 'balloons', 'j': 'puzzle', 'd': 'school' };
+        const gameMap = { '1': 'colors', '2': 'shapes', '3': 'count', '4': 'letters', '5': 'animals', '6': 'math', '7': 'words', '8': 'patterns', '9': 'rhymes', '0': 'memory', 'e': 'opposites', 'r': 'reading', 'g': 'geometry', 'k': 'korean', 'n': 'numberfun', 't': 'takeaway', 'f': 'fixword', 'p': 'portuguese', 'w': 'wordsearch', 'm': 'farm', 'b': 'balloons', 'j': 'puzzle', 'd': 'school', 'c': 'xmas' };
         if (gameMap[key]) {
             // Visual feedback on the card
             const card = document.querySelector(`.game-card[data-key="${key}"]`);
@@ -870,8 +890,9 @@ document.addEventListener('keydown', (e) => {
         return;
     }
 
-    // Farm mode: number keys pick an animal, Space repeats the prompt
-    if (currentGame === 'farm') {
+    // Farm mode (and the Animals game's Animal Farm level): number keys pick
+    // an animal, Space repeats the prompt
+    if (currentGame === 'farm' || (currentGame === 'animals' && typeof farmState !== 'undefined' && farmState)) {
         if (/^[1-9 ]$/.test(key)) {
             e.preventDefault();
             handleFarmKey(key);
@@ -884,6 +905,16 @@ document.addEventListener('keydown', (e) => {
         if (/^[1-9 ]$/.test(key)) {
             e.preventDefault();
             handleBalloonKey(key);
+        }
+        return;
+    }
+
+    // Christmas: number keys pick from the tray (or the house with that
+    // number), Space repeats the question
+    if (currentGame === 'xmas') {
+        if (/^[0-9 ]$/.test(key)) {
+            e.preventDefault();
+            handleXmasKey(key);
         }
         return;
     }
