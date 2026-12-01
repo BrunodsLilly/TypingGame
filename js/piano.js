@@ -573,8 +573,9 @@ function pnUpdateTarget() {
 function pnWirePiano(st) {
   const keys = st.keys;
   keys.addEventListener('pointerdown', e => {
-    const key = e.target.closest('.pn-key');
-    if (!key || pnState !== st) return;
+    if (pnState !== st) return;
+    const key = pnKeyAt(st, e.clientX, e.clientY);
+    if (!key) return;
     e.preventDefault();
     try { keys.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
     st.pointers.set(e.pointerId, key);
@@ -583,13 +584,12 @@ function pnWirePiano(st) {
   keys.addEventListener('pointermove', e => {
     if (pnState !== st || !st.pointers.has(e.pointerId)) return;
     if (st.mode === 'play') return; // no glissando while following a song
-    const el = document.elementFromPoint(e.clientX, e.clientY);
-    const key = el && el.closest ? el.closest('.pn-key') : null;
+    const key = pnKeyAt(st, e.clientX, e.clientY);
     const prev = st.pointers.get(e.pointerId);
     if (key === prev) return;
     if (prev) prev.classList.remove('pn-down');
     st.pointers.set(e.pointerId, key);
-    if (key && keys.contains(key)) pnPress(key, false);
+    if (key) pnPress(key, false);
   });
   const release = e => {
     const key = st.pointers.get(e.pointerId);
@@ -599,6 +599,32 @@ function pnWirePiano(st) {
   keys.addEventListener('pointerup', release);
   keys.addEventListener('pointercancel', release);
   keys.addEventListener('contextmenu', e => e.preventDefault());
+}
+
+/**
+ * Finds the key under a screen point from the keys' own rectangles —
+ * black keys first, since they sit on top of the white ones. This does not
+ * depend on the browser's hit-testing of the overlapping keys, which iPad
+ * Safari can resolve differently from other browsers (a black key's touch
+ * landing on the white key underneath). A touch in the small gap between
+ * two white keys goes to the nearer one.
+ * @returns {HTMLElement|null}
+ */
+function pnKeyAt(st, x, y) {
+  const box = st.keys.getBoundingClientRect();
+  if (x < box.left || x > box.right || y < box.top || y > box.bottom) return null;
+  const inside = r => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+  for (const k of st.keys.querySelectorAll('.pn-black')) {
+    if (inside(k.getBoundingClientRect())) return k;
+  }
+  let best = null, bestDist = Infinity;
+  for (const k of st.keys.querySelectorAll('.pn-white')) {
+    const r = k.getBoundingClientRect();
+    if (inside(r)) return k;
+    const d = Math.abs((r.left + r.right) / 2 - x);
+    if (d < bestDist) { bestDist = d; best = k; }
+  }
+  return best;
 }
 
 /**
