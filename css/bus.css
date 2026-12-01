@@ -220,6 +220,7 @@
 .bus-ly-line { font-size: 0.78em; color: #6b4a33; }
 .bus-ly-sing { font-size: 1.05em; color: #b06a00; margin-top: 2px; }
 .bus-w { display: inline-block; transition: color 0.15s, transform 0.15s; }
+.bus-ly-sing .bus-w { margin: 0 0.06em; }
 .bus-ly-sing .bus-w.on { color: #e8590c; transform: translateY(-4px) scale(1.1); }
 .bus-ly-line .bus-w.on, .bus-ly-line .bus-w.done { color: #4a2c1d; }
 .bus-ly-line .bus-w { color: #a58c7a; }

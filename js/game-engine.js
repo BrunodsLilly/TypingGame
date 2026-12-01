@@ -555,6 +555,9 @@ function describeRound() {
     if (currentGame === 'puzzle' && typeof pzState !== 'undefined' && pzState) {
         return { label: lang === 'pt' ? pzState.def.pt : pzState.def.name, emoji: pzState.def.emoji };
     }
+    if (currentGame === 'feed' && typeof feedState !== 'undefined' && feedState) {
+        return { label: (promptText.textContent || '').trim().slice(0, 60), emoji: feedState.friend.emoji };
+    }
     // Some modes (e.g. Math) leave the prompt empty and put the question in
     // the extra area — the key hint bar always describes the round, so fall
     // back to it.

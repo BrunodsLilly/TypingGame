@@ -95,7 +95,7 @@ const GN_RATE = 0.7;
 
 /**
  * State of the bedtime scene, or null when the game isn't running.
- * @type {{field: HTMLElement, scene: HTMLElement, animals: Array<{kind: object, info: object, hex: string, el: HTMLElement, asleep: boolean, rolling: boolean, yawning: boolean}>, step: number, busy: boolean, finale: boolean, done: boolean, timers: Set<number>, idle: number|null, quietUntil: number, lullabyUntil: number, lastReact: number, tiny: HTMLElement[], stars: HTMLElement[]}|null}
+ * @type {{field: HTMLElement, scene: HTMLElement, animals: Array<{kind: object, info: object, hex: string, el: HTMLElement, asleep: boolean, rolling: boolean}>, step: number, busy: boolean, finale: boolean, done: boolean, timers: Set<number>, idle: number|null, quietUntil: number, lullabyUntil: number, lastReact: number, tiny: HTMLElement[], stars: HTMLElement[]}|null}
  */
 let gnState = null;
 
@@ -262,31 +262,46 @@ function gnAnimalSVG(kind, info, hex, quilt) {
 
   // The quilt, drawn over the body but under the head
   const [qc, qd] = quilt;
-  const dots = [[26, 74], [40, 64], [54, 80], [66, 68], [78, 82], [32, 88], [62, 90]]
+  const dots = [[28, 74], [42, 66], [56, 79], [70, 68], [80, 84], [34, 90], [64, 93]]
     .map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2.6" fill="${qd}"/>`).join('');
   const blanket = `<g class="gn-blanket" style="transform-origin:50px 60px">
-      <path d="M12 54 Q30 46 50 50 Q70 54 88 48 L92 96 Q52 103 8 96 Z" fill="${qc}" ${FARM_S}/>
+      <path d="M11 104 Q5 70 18 58 Q46 44 86 50 Q97 72 95 104 Q52 110 11 104 Z" fill="${qc}" ${FARM_S}/>
       ${dots}
-      <path d="M12 54 Q30 46 50 50 Q70 54 88 48 L89 58 Q70 64 50 60 Q30 56 11 64 Z" fill="#fdf6ea" ${FARM_S}/>
-      <path d="M14 60 Q30 52 50 55.5 Q70 59 87 53.5" fill="none" stroke="${qc}" stroke-width="1.4" stroke-dasharray="3 3" stroke-linecap="round"/>
+      <path d="M18 58 Q46 44 86 50 Q89 55 89.5 60 Q50 53 14 67 Q14 61 18 58 Z" fill="#fdf6ea" ${FARM_S}/>
+      <path d="M19 63 Q48 51 86 55.5" fill="none" stroke="${qc}" stroke-width="1.4" stroke-dasharray="3 3" stroke-linecap="round"/>
     </g>`;
   svg = svg.replace('<g class="fa-head"', blanket + '<g class="fa-head"');
 
   return svg.replace('<svg viewBox="0 0 120 100"', '<svg x="8" y="6" width="120" height="100" viewBox="0 0 120 100" overflow="visible"');
 }
 
+/**
+ * A hay-tuft (scalloped) outline along the lower half of an ellipse,
+ * from its right end round to its left end.
+ */
+function gnHayArc(cx, cy, rx, ry, bumps) {
+  let d = '';
+  for (let k = 1; k <= bumps; k++) {
+    const a0 = (k - 1) * Math.PI / bumps, a1 = k * Math.PI / bumps, am = (a0 + a1) / 2;
+    const cpx = cx + Math.cos(am) * rx * 1.09, cpy = cy + Math.sin(am) * ry * 1.22;
+    d += ` Q${cpx.toFixed(1)} ${cpy.toFixed(1)} ${(cx + Math.cos(a1) * rx).toFixed(1)} ${(cy + Math.sin(a1) * ry).toFixed(1)}`;
+  }
+  return d;
+}
+
 /** Back half of a hay nest (behind the animal), in bed units (150×130). */
 function gnNestBack() {
-  return `<ellipse cx="75" cy="106" rx="66" ry="19" fill="#c79a4e" ${FARM_S}/>
-    <ellipse cx="75" cy="104" rx="54" ry="12" fill="#8f6a35"/>
+  return `<path d="M22 100 l-6 -9 M34 94 l-3 -10 M52 90 l1 -9 M98 90 l1 -9 M116 94 l4 -9 M128 100 l7 -8" stroke="#d9ab58" stroke-width="3" stroke-linecap="round"/>
+    <ellipse cx="75" cy="105" rx="67" ry="19" fill="#c79a4e" ${FARM_S}/>
+    <ellipse cx="75" cy="104" rx="55" ry="12" fill="#8a6431"/>
     <path d="M20 98 l10 -4 M38 92 l9 -3 M60 89 l10 -1 M84 89 l10 1 M106 92 l9 3 M122 97 l9 4" stroke="#e8c47a" stroke-width="2.2" stroke-linecap="round"/>`;
 }
 
-/** Front lip of a hay nest (in front of the animal). */
+/** Front lip of a hay nest (in front of the animal), with a tufty edge. */
 function gnNestFront() {
-  return `<path d="M9 106 Q12 128 75 129 Q138 128 141 106 Q122 120 75 120 Q28 120 9 106 Z" fill="#d9ab58" ${FARM_S}/>
-    <path d="M20 115 l8 5 M34 119 l9 3 M52 121 l8 2 M70 122 l9 1 M88 121 l9 -1 M106 119 l8 -3 M121 115 l8 -5" stroke="#f3d38c" stroke-width="2.2" stroke-linecap="round"/>
-    <path d="M27 118 l6 6 M61 122 l6 4 M96 122 l6 -3 M128 114 l5 -5" stroke="#b07d36" stroke-width="2" stroke-linecap="round"/>`;
+  return `<path d="M141 104${gnHayArc(75, 104, 66, 22, 11)} Q30 121 75 121 Q120 121 141 104 Z" fill="#d9ab58" ${FARM_S}/>
+    <path d="M22 113 l9 5 M37 118 l9 3 M55 121 l8 2 M72 122 l9 1 M90 121 l9 -1 M107 118 l8 -3 M121 113 l9 -5" stroke="#f3d38c" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M29 119 l6 6 M62 123 l6 3 M96 123 l6 -3 M124 117 l5 -5" stroke="#b07d36" stroke-width="2" stroke-linecap="round"/>`;
 }
 
 /** One bed: nest, animal (with roll/hop/sink/breathe layers), Zzz and keycap. */
@@ -470,7 +485,7 @@ function goodnightRound() {
     const info = GN_KINDS[kind.name];
     const hex = info.hues[Math.floor(Math.random() * info.hues.length)];
     return {
-      kind, info, hex, el: null, asleep: false, rolling: false, yawning: false,
+      kind, info, hex, el: null, asleep: false, rolling: false,
       svg: gnAnimalSVG(kind, info, hex, quilts[i]),
       blink: (6 + Math.random() * 3).toFixed(2),
       delay: (Math.random() * 6).toFixed(2),

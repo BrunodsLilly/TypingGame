@@ -23,7 +23,7 @@
     position: absolute;
     inset: 0;
     isolation: isolate;
-    --gn-hz: 50%;           /* horizon line */
+    --gn-hz: 47%;           /* horizon line */
     --gn-tree-x: 26%;
 }
 .gn-defs { position: absolute; width: 0; height: 0; }
@@ -260,19 +260,19 @@
 .gn-bed {
     position: absolute;
     z-index: 12;
-    --gn-w: min(19cqw, 31cqh);
+    --gn-w: min(20.5cqw, 36cqh);
     width: var(--gn-w);
     left: calc(var(--x) * 1%);
     bottom: calc(var(--b) * 1%);
     transform: translateX(-50%);
     transition: filter 3.5s ease;
 }
-.gn-slot0 { --x: 11; --b: 3; }
-.gn-slot1 { --x: 30.5; --b: 14; }
-.gn-slot2 { --x: 50; --b: 2; }
-.gn-slot3 { --x: 69.5; --b: 14; }
-.gn-slot4 { --x: 89; --b: 3; }
-.gn-slot1, .gn-slot3 { --gn-w: min(17cqw, 27.5cqh); z-index: 10; }
+.gn-slot0 { --x: 12; --b: 2; }
+.gn-slot1 { --x: 31; --b: 17; }
+.gn-slot2 { --x: 50; --b: 1; }
+.gn-slot3 { --x: 69; --b: 17; }
+.gn-slot4 { --x: 88; --b: 2; }
+.gn-slot1, .gn-slot3 { --gn-w: min(18.5cqw, 31cqh); z-index: 10; }
 .gn-scene[data-step="3"] .gn-bed,
 .gn-scene[data-step="4"] .gn-bed { filter: brightness(0.93) saturate(0.95); }
 .gn-scene[data-step="5"] .gn-bed,
@@ -314,7 +314,7 @@
     animation-delay: var(--gn-bd, 0s);
 }
 .gn-lid {
-    transform: scaleY(0.45);
+    transform: scaleY(0.3);
     animation: gnBlink var(--gn-bl, 7s) ease-in-out infinite;
     animation-delay: var(--gn-bd, 0s);
 }
@@ -325,7 +325,7 @@
 @keyframes gnNod { 0%, 100% { transform: rotate(-2deg); } 50% { transform: rotate(5deg); } }
 @keyframes gnBreathe { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.012, 1.03); } }
 @keyframes gnBlink {
-    0%, 84%, 100% { transform: scaleY(0.45); }
+    0%, 84%, 100% { transform: scaleY(0.3); }
     89%, 93% { transform: scaleY(1.08); }
 }
 
@@ -339,7 +339,7 @@
     70% { transform: rotate(-11deg); }
 }
 @keyframes gnYawnLid {
-    0%, 100% { transform: scaleY(0.45); }
+    0%, 100% { transform: scaleY(0.3); }
     30%, 75% { transform: scaleY(1.08); }
 }
 @keyframes gnYawnMouth {
@@ -360,10 +360,14 @@
 .gn-settling .gn-lid,
 .gn-asleep .gn-lid { animation: gnLidShut 0.7s ease-in forwards; }
 @keyframes gnLidShut {
-    from { transform: scaleY(0.45); }
+    from { transform: scaleY(0.3); }
     to { transform: scaleY(1.08); }
 }
-.gn-asleep .gn-shut { opacity: 1; transition-delay: 0.3s; }
+/* Asleep: the eye and lid fade away, leaving a peaceful closed-eye curve */
+.gn-field .fa-eye { transition: opacity 0.6s ease 0.4s; }
+.gn-asleep .fa-eye { opacity: 0; }
+.gn-asleep .gn-lid { opacity: 0; transition: opacity 0.6s ease 0.4s; }
+.gn-asleep .gn-shut { opacity: 1; transition-delay: 0.5s; }
 .gn-sink { transition: transform 1.2s cubic-bezier(0.4, 0, 0.3, 1); }
 .gn-asleep .gn-sink { transform: translateY(var(--gn-sink, 12px)); }
 .gn-asleep .fa-leg-a,
@@ -395,15 +399,15 @@
 /* Zzz float up from a sleeping animal's head */
 .gn-zzz {
     position: absolute;
-    left: 64%;
-    top: 4%;
+    left: 66%;
+    top: 30%;
     width: 1px;
     height: 1px;
     opacity: 0;
     transition: opacity 1.2s ease, left 1.2s ease-in-out;
     --gn-zx: 22px;
 }
-.gn-flipped .gn-zzz { left: 30%; --gn-zx: -22px; }
+.gn-flipped .gn-zzz { left: 28%; --gn-zx: -22px; }
 .gn-zzz-on .gn-zzz { opacity: 1; }
 .gn-zzz span, .gn-zpuff {
     position: absolute;
@@ -425,13 +429,13 @@
     100% { opacity: 0; transform: translate(var(--gn-zx, 22px), calc(var(--gn-w) * -0.45)) scale(1.15) rotate(10deg); }
 }
 .gn-zpuff {
-    left: 64%;
+    left: 66%;
     bottom: auto;
-    top: 6%;
+    top: 26%;
     font-size: calc(var(--gn-w) * 0.2);
     animation: gnZ 2.5s ease-out forwards;
 }
-.gn-flipped .gn-zpuff { left: 30%; --gn-zx: -22px; }
+.gn-flipped .gn-zpuff { left: 28%; --gn-zx: -22px; }
 
 /* ── Little extras ── */
 .gn-sparkle {
