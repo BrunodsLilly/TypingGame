@@ -200,7 +200,8 @@ const I18N = {
             'Press a key to play!',
             'Merry Christmas! Press C!',
             'Press S to see your progress!',
-            '30 games to explore!',
+            '31 games to explore!',
+            'Build a strong house for the three little pigs!',
             'Trace letters with a pencil!',
             'Play the piano!',
             'Where is your nose? Where are your toes?',
@@ -233,6 +234,7 @@ const I18N = {
             whereis: 'Where Is It?',
             xmas: 'Christmas', piano: 'Piano', trace: 'Trace',
             bus: 'Wheels on the Bus', feed: 'Feed the Animals', goodnight: 'Goodnight Farm',
+            pigs: 'Three Little Pigs',
         },
     },
     pt: {
@@ -419,7 +421,8 @@ const I18N = {
             'Aperte uma tecla para jogar!',
             'Feliz Natal! Aperte C!',
             'Aperte S para ver seu progresso!',
-            '30 jogos para explorar!',
+            '31 jogos para explorar!',
+            'Construa uma casa forte para os três porquinhos!',
             'Trace letras com a caneta!',
             'Toque piano!',
             'Cadê o nariz? Cadê o pé?',
@@ -452,6 +455,7 @@ const I18N = {
             whereis: 'Cadê?',
             xmas: 'Natal', piano: 'Piano', trace: 'Traçar',
             bus: 'Rodas do Ônibus', feed: 'Hora de Comer', goodnight: 'Boa Noite, Fazenda',
+            pigs: 'Três Porquinhos',
         },
     }
 };

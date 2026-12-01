@@ -192,6 +192,7 @@ body {
 .game-card.bus { border-color: #f39c12;            } .game-card.bus::before { background: #f39c12; }
 .game-card.feed { border-color: #20bf6b;           } .game-card.feed::before { background: #20bf6b; }
 .game-card.goodnight { border-color: #3c40c6;      } .game-card.goodnight::before { background: #3c40c6; }
+.game-card.pigs { border-color: #ff8fab;           } .game-card.pigs::before { background: #ff8fab; }
 
 /* ===== Keycap badges ===== */
 .keycap {
