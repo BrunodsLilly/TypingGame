@@ -558,6 +558,9 @@ function describeRound() {
     if (currentGame === 'feed' && typeof feedState !== 'undefined' && feedState) {
         return { label: (promptText.textContent || '').trim().slice(0, 60), emoji: feedState.friend.emoji };
     }
+    if (currentGame === 'goodnight' && typeof gnState !== 'undefined' && gnState) {
+        return { label: t('gameNames').goodnight, emoji: '🌙' };
+    }
     // Some modes (e.g. Math) leave the prompt empty and put the question in
     // the extra area — the key hint bar always describes the round, so fall
     // back to it.
