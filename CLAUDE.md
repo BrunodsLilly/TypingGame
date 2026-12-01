@@ -20,16 +20,22 @@ There are no tests, linter, or CI pipeline.
 
 ```
 TypingGame/
-  index.html            HTML shell — links CSS and 7 JS files
+  index.html            HTML shell — links CSS and 10 JS files
   css/
-    styles.css          All CSS: variables, animations, responsive breakpoints
+    styles.css          Shared CSS: variables, animations, responsive breakpoints, most games
+    bus.css             Wheels on the Bus styles
+    feed.css            Feed the Animals styles
+    goodnight.css       Goodnight Farm styles
   js/
     audio.js            Audio_ IIFE (Web Audio API tones, melody, noise pop + SpeechSynthesis) + sound button
     celebration.js      Celebration overlay, CHEERS data, particle burst, grand finale
     touch-keyboard.js   TouchKB IIFE — on-screen QWERTY for touch devices (typing games)
     i18n.js             Language state (lang), I18N translations dict, t() helper
     game-engine.js      Navigation, state, utils, answer handler, keyboard listener
-    game-rounds.js      All game data constants + all round functions + helpers
+    game-rounds.js      Game data constants + round functions + helpers for the original 22 games
+    bus.js              Wheels on the Bus (toddler game) — self-contained: data, i18n strings, levels, round
+    feed.js             Feed the Animals (toddler game) — self-contained
+    goodnight.js        Goodnight Farm (toddler game) — self-contained
     progress.js         Progress IIFE (localStorage stats + mistake log) + Progress screen
   CLAUDE.md             This file
 ```
@@ -43,16 +49,21 @@ TypingGame/
 <script src="js/i18n.js"></script>           <!-- defines lang, I18N, t() -->
 <script src="js/game-engine.js"></script>    <!-- needs Audio_, showCelebration, t() -->
 <script src="js/game-rounds.js"></script>    <!-- needs everything above -->
+<script src="js/bus.js"></script>            <!-- toddler games: need everything above (reuse FARM_* art) -->
+<script src="js/feed.js"></script>
+<script src="js/goodnight.js"></script>
 <script src="js/progress.js"></script>       <!-- needs everything above; engine calls it via typeof guards -->
 ```
 
 All scripts share the global scope (no modules, no bundler). The load order matters because later scripts reference globals defined by earlier ones.
 
+The three toddler games live in their own files and register themselves into shared structures at load time: `Object.assign(I18N.en/pt, {...})` for their strings, `GAME_LEVELS.<game> = [...]` for levels (then `updateHomeLevelBadges()`). Every global they define carries the game's prefix (`bus*`/`BUS_*`, `feed*`/`FEED_*`, `gn*`/`goodnight*`/`GN_*`).
+
 ## Architecture
 
 ### Key Architectural Patterns
 
-**Screen Navigation**: Three `<div class="screen">` elements (`#home`, `#game`, `#progress`) toggled via `.active` class. The `#game` screen is shared across all 22 modes — its content is rebuilt each round.
+**Screen Navigation**: Three `<div class="screen">` elements (`#home`, `#game`, `#progress`) toggled via `.active` class. The `#game` screen is shared across all 25 modes — its content is rebuilt each round.
 
 **Keyboard-First Input**: All interaction is keyboard-driven. Each game mode populates `activeKeyMap` (a dict mapping key strings to choice indices) and sets `correctKey`. The master `keydown` listener in `game-engine.js` dispatches through this map.
 
@@ -68,8 +79,9 @@ All scripts share the global scope (no modules, no bundler). The load order matt
 - Old MacDonald mode uses `handleFarmKey(key)` for number keys and `farmPointer(e)` for touches on the moving animals
 - Balloon Pop mode uses `handleBalloonKey(key)` for number keys and `balloonPointer(e)` for touches on the rising balloons
 - Puzzles mode uses `pzPick(idx)` (tray buttons via the shared `activeKeyMap`; Space repeats the prompt)
+- The toddler games (Wheels on the Bus, Feed the Animals, Goodnight Farm) receive EVERY key except Escape via `handleBusKey(key)` / `handleFeedKey(key)` / `handleGoodnightKey(key)`, so keyboard mashing always does something; number keys pick a specific target. `goHome()` calls `busEndSession()` / `feedEndSession()` / `goodnightEndSession()` and `Audio_.stopMusic()`. On a language switch the engine calls `<game>Relabel()` if defined (e.g. `busRelabel`) instead of restarting the round
 
-**22 Game Modes** (keys 1-9, 0, E, R, G, K, N, T, F, P, W, M, B, J):
+**25 Game Modes** (keys 1-9, 0, E, R, G, K, N, T, F, P, W, M, B, J, U, Y, Z):
 1. **Colors** — Find the named color swatch
 2. **Shapes** — Find the named shape (SVG)
 3. **Count** — Count emoji items and press the number
@@ -92,12 +104,17 @@ W. **Word Search** — Find a word from `WORDS_DATA` hidden in a letter grid (3 
 M. **Old MacDonald** — Cute cartoon farm animals (hand-drawn inline SVG: dog, cat, pig, cow, duck, sheep, chicken, each tinted any of 7 colors) wander Old MacDonald's farm, walking, grazing, blinking and wagging. The child touches the one named in the prompt ("Touch the red dog!") or presses its number (3 levels): Little Farm (3 animals, every kind and color different), Busy Farm (the target's color and kind each appear on another animal), Crazy Farm (a 2×2 of two kinds × two colors, faster). At 3+ stars they move faster and twin colors become look-alikes (red/pink, blue/purple). Correct touches earn points (+10, +15 on the first try) shown on the farm sign; the best score persists in localStorage (`farmBest`). The first round of a session plays the Old MacDonald tune (`Audio_.melody`). Animals move in a `requestAnimationFrame` loop (`farmTick`) that `goHome()` stops via `farmEndSession()`; only the painted SVG shapes are hit-testable so overlapping animals never steal a tap, and near misses count for the closest animal
 B. **Balloon Pop** — Balloons float up from the hills; the child pops only the ones in the named color ("Pop the red balloons!") by touching them or pressing the number on them. Each good pop bursts into confetti, plays a rising note, counts aloud ("One! Two!") and fills a slot on the tally sign; fill every slot to earn a star (3 levels): Balloon Party (3 colors, pop 3), Rainbow Sky (5 colors, pop 4), Tricky Twins (target plus its look-alike colors, fast, pop 5). At 3+ stars balloons rise faster, and level 1 uses all 7 colors while level 2 adds look-alikes. Popping a wrong color is a goofy, kid-friendly disaster: the balloon bursts into a goo SPLAT, a sad "wah-wah-wah-wahhh" plays, a grumpy rain cloud drizzles, and a gust blows one collected balloon off the tally (each counts as one `resetStreak()`). The balloon sequence is precomputed inside `balloonsRound()` (seeded), so replays launch identical balloons; a `requestAnimationFrame` loop (`balloonTick`) floats them, and `goHome()` stops it via `balloonEndSession()`. A speed setting on the Balloon Pop level picker (🐢 Slow / 🚶 Normal / 🐇 Fast / 🚀 Zoom — tap a button or press ←/→; `BALLOON_SPEEDS`, saved in localStorage as `balloonSpeed`) multiplies every level's rise speed. A second toggle there (`N` key or tap; `balloonShowNumbers`, saved as `balloonNumbers`) hides the number badges for touch-screen play — number keys still pop balloons. Each balloon on screen wears the lowest free number key 1-9; only balloon bodies (not strings) are hit-testable
 J. **Puzzles** — Jigsaw picture puzzles where **one puzzle is the whole game** (no five rounds): finishing it fills the last star and triggers the grand finale. A cartoon scene (`PZ_SCENES`: happy farm, rocket in space, under the sea, balloon party, dragon castle, candy land, dinosaur land, animal train, snowy night, bug garden — inline SVG, reusing the farm animal and balloon drawings, with seeded random colors) is cut into real jigsaw pieces with tabs and notches (5 levels: 2, 4, 6, 9, 12 pieces; a faint picture guide on the board fades out at levels 4-5). One empty spot sparkles at a time and the tray offers up to 4 of the still-loose pieces (keys 1-4 or tap); the right one flies into place, a wrong one wiggles (`resetStreak()`). Stars fill in proportion to pieces placed; the scene's name stays a surprise until the last piece, when the picture "comes alive" (CSS animations, spoken line like "You made a rocket in space! Whoosh!"). Every piece is the same scene SVG drawn through its own viewBox and clipped to its outline (`pzPiecePath`), so nothing is sliced. Scene, tabs, hole order and every tray offer are precomputed in `puzzleRound()`, so mistake replay rebuilds the identical puzzle. Switching language mid-puzzle re-labels it (`pzRelabel`) instead of restarting; `goHome()` calls `pzEndSession()`
+U. **Wheels on the Bus** — A toddler game (built for an 18-month-old): a big cartoon school bus drives along a road with five-speed parallax scenery (`busTile()` strips moved by the `busTick` `requestAnimationFrame` loop; wheels turn in step with the road). Nine parts are keys 1-9 with keycap badges: wheels, wipers, horn, doors, lights, and four windows holding two farm animals (heads cropped from the `FARM_ANIMALS` drawings, picked in the seeded round), a baby and a mommy. Tapping a part (near misses count for the nearest part) sings its verse: the part animates with its own sound (the bus speeds up for "round and round", pulls over to open and shut its doors, wipers sweep under a smiling rain cloud, the horn honks, the lights blink, passengers hop with a "Moo!" bubble), the line is spoken slowly ("The cow on the bus goes moo moo moo!"), then the music box (`Audio_.melody`, traditional tune) sings "moo moo moo, moo moo moo, all through the town" while the words light up karaoke-style. Each finished verse earns a star (2 levels): Sing Along (free play; number keys pick a part, any other key sings the next verse) and Where's the...? ("Where are the wipers?"; a wrong part plays its own little sound and the question is re-asked — one `resetStreak()` per wrong tap, no buzzer; `busAsk()` stores the question index in `currentRoundMeta.stars` so each mistake replays its own question). One persistent scene across stars, like Puzzles. While a verse plays, taps and keys only get a small bounce so the song is never cut off. `busRelabel()` switches language in place; `goHome()` stops everything via `busEndSession()`
+Y. **Feed the Animals** — A toddler game (built for an 18-month-old): a hungry friend walks in, sits big in the middle of a picnic and begs with its mouth open. Tapping a food on the gingham blanket (or pressing a key) flies it in an arc into the mouth: chomp chomp with crunchy low `Audio_.pop`s, puffed cheeks and crumbs, "Yum yum!" plus its sound. Three bites fill the tummy sign; the full animal dances with hearts, says "I'm full! Thank you!" (PT agrees with the animal's gender: "Estou cheia! Obrigada!"), earns a star and walks off for the next friend. Animals are the `FARM_ANIMALS` drawings in natural colors plus a bunny 🥕, monkey 🍌 and bear 🍯 in the same style (`FEED_FRIENDS`); `feedAnimalSVG()` adds an open mouth and cheeks that puff up inside each animal's `fa-head` group. 3 levels: Yum Yum (free play: only the favorite food; every tap or key feeds), What do I eat? (2 foods, wanted one shown in a thought bubble), Picky Eaters (3 foods, spoken only). A wrong food gets a gentle head shake, "No thank you! I want a carrot!" and bounces back (one `resetStreak()`, never a buzzer). Number keys pick plates, Space repeats the ask, other keys or tapping the animal make it giggle. Taps during a bite only wiggle, and the next bite waits until the animal stops talking. Animal, foods and per-bite plate orders are generated in `feedRound()` so mistake replay rebuilds the round; the same animal never comes twice in a row (it re-picks a nearby seed and writes it to `currentRoundMeta.seed`, except on replays). `feedRelabel()` re-labels in place; `goHome()` stops everything via `feedEndSession()`
+Z. **Goodnight Farm** — A bedtime wind-down for the youngest players: **one scene is the whole game**, no wrong answers, nothing loud. Five sleepy farm animals (`FARM_ANIMALS` drawings in gentle natural colors, with droopy lids, slow blinks and occasional yawns) stand in hay nests at sunset. Tapping one, pressing its number, or pressing any key tucks in the next awake one: a soft yawn glide, it lies down, a quilt slides over it, its eyes close, Zzz float up, and a slow voice says "Goodnight, cow. Moo..." ("Boa noite, vaquinha. Muuu..." — PT uses diminutives); a star appears, the sky darkens a step (`data-step` on `.gn-scene`), and `earnStar()` is called. Taps while an animal is settling only get a tiny reaction, so mashing never cuts off a goodnight; sleeping animals roll over and murmur when tapped. On the fifth star `earnStar()` calls `goodnightFinale()` **instead of** the grand finale and auto-return home: the lights go out one by one, the moon rises and smiles, fireflies drift, "Goodnight, farm. Sweet dreams!", and Brahms' Lullaby plays (`GN_LULLABY`, quiet sine). The scene then stays as a sleeping farm; tapping the moon or Space replays the lullaby. Timers go through `gnLater()` so `goodnightEndSession()` cancels them; `goodnightRelabel()` re-labels a half-tucked farm in place. Container-query layout (one zigzag row in landscape, two rows in portrait); respects `prefers-reduced-motion`
 
 **Progressive Difficulty**: Colors (advanced colors at 3+), Count, Math, Patterns, Words, More & Less, Take Away, Fix the Word, Word Search (longer words, trickier filler letters), and Old MacDonald (faster animals, look-alike colors), and Balloon Pop (faster balloons, more and look-alike colors) get harder at 3+ stars. Puzzles gets harder by level only (more pieces, fainter guide), since one puzzle is a whole game.
 
+**Toddler Games** (Wheels on the Bus, Feed the Animals, Goodnight Farm): designed for ~18-month-olds — pure cause and effect, every tap and every key does something, huge targets, slow speech (rate ~0.7-0.75), no buzzer, and rapid taps never cut off speech in progress (they get a small wiggle instead). Their level 1 is always free play with no wrong answers.
+
 **No Answer Giveaways**: Choice-based games do NOT highlight the correct answer or auto-hint. The child is expected to be supervised by an adult who provides contextual help when needed. Voice prompts ask the question without revealing which key to press.
 
-**Audio**: `Audio_` singleton in `audio.js` using Web Audio API for sound effects (tones) and Web Speech API (`SpeechSynthesis`) for voice prompts. No external audio files or API keys.
+**Audio**: `Audio_` singleton in `audio.js` using Web Audio API for sound effects (tones; `Audio_.tone()`, `Audio_.melody(notes, beat, vol, type)` with `0` = rest, `Audio_.stopMusic()` cancels queued notes) and Web Speech API (`SpeechSynthesis`) for voice prompts. No external audio files or API keys.
 
 **Progress**: 5-star system per session, streak counter with fire badge at 3+ (animated fire at 5+). Completing all 5 stars triggers a grand finale celebration with multi-wave particle burst.
 

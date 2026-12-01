@@ -227,6 +227,8 @@ function getLevel(game) {
 /** Returns to the home screen, resetting all game state. */
 function goHome() {
     Audio_.tap();
+    clearTimeout(finaleTimer);
+    finaleTimer = null;
     homeScreen.classList.add('active');
     gameScreen.classList.remove('active');
     keyHintBar.style.display = 'none';
@@ -484,6 +486,9 @@ function updateStreak() {
     }
 }
 
+/** @type {number|null} Pending grand-finale / auto-return-home timeout */
+let finaleTimer = null;
+
 /**
  * Awards one star and increments the streak.
  * If all stars are earned, speaks congratulations and returns home.
@@ -501,15 +506,23 @@ function earnStar() {
     if (stars >= MAX_STARS) {
         if (typeof Progress !== 'undefined') Progress.recordFinale(currentGame);
         // Goodnight Farm ends with its own calm, quiet bedtime finale
-        if (currentGame === 'goodnight' && typeof goodnightFinale === 'function') {
+        if (currentGame === 'bus' && typeof busState !== 'undefined' && busState) {
+        const part = busState.level === 1 ? busState.parts[busTarget()] : null;
+        return part ? { label: busTxt(part).where, emoji: part.emoji || '🚌' } : { label: t('gameNames').bus, emoji: '🚌' };
+    }
+    if (currentGame === 'goodnight' && typeof goodnightFinale === 'function') {
             goodnightFinale();
             return;
         }
-        setTimeout(() => {
+        // Tracked so leaving early (Esc) can't let a stale finale yank the
+        // player out of the next game they start
+        const game = currentGame;
+        finaleTimer = setTimeout(() => {
+            if (currentGame !== game) return;
             showGrandFinale();
             Audio_.celebration();
             Audio_.speak(t('allStars'));
-            setTimeout(goHome, 3000);
+            finaleTimer = setTimeout(goHome, 3000);
         }, 1200);
     }
 }
