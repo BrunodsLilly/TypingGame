@@ -20,7 +20,7 @@ There are no tests, linter, or CI pipeline.
 
 ```
 TypingGame/
-  index.html            HTML shell — links CSS and 8 JS files
+  index.html            HTML shell — links CSS and 9 JS files
   css/
     styles.css          All CSS: variables, animations, responsive breakpoints
   js/
@@ -30,6 +30,7 @@ TypingGame/
     i18n.js             Language state (lang), I18N translations dict, t() helper
     game-engine.js      Navigation, state, utils, answer handler, keyboard listener
     game-rounds.js      All game data constants + all round functions + helpers
+    piano.js            Piano game (touch-only): songbook, keyboard, song play modes
     christmas.js        Christmas game (key C): snowy village scene, 5 levels, Santa finale
     progress.js         Progress IIFE (localStorage stats + mistake log) + Progress screen
   CLAUDE.md             This file
@@ -44,6 +45,7 @@ TypingGame/
 <script src="js/i18n.js"></script>           <!-- defines lang, I18N, t() -->
 <script src="js/game-engine.js"></script>    <!-- needs Audio_, showCelebration, t() -->
 <script src="js/game-rounds.js"></script>    <!-- needs everything above -->
+<script src="js/piano.js"></script>          <!-- needs everything above -->
 <script src="js/christmas.js"></script>      <!-- needs everything above (farmShade, mulberry32, …) -->
 <script src="js/progress.js"></script>       <!-- needs everything above; engine calls it via typeof guards -->
 ```
@@ -54,7 +56,7 @@ All scripts share the global scope (no modules, no bundler). The load order matt
 
 ### Key Architectural Patterns
 
-**Screen Navigation**: Three `<div class="screen">` elements (`#home`, `#game`, `#progress`) toggled via `.active` class. The `#game` screen is shared across all 26 modes — its content is rebuilt each round.
+**Screen Navigation**: Three `<div class="screen">` elements (`#home`, `#game`, `#progress`) toggled via `.active` class. The `#game` screen is shared across all 27 modes — its content is rebuilt each round.
 
 **Keyboard-First Input**: All interaction is keyboard-driven. Each game mode populates `activeKeyMap` (a dict mapping key strings to choice indices) and sets `correctKey`. The master `keydown` listener in `game-engine.js` dispatches through this map.
 
@@ -71,11 +73,12 @@ All scripts share the global scope (no modules, no bundler). The load order matt
 - Balloon Pop mode uses `handleBalloonKey(key)` for number keys and `balloonPointer(e)` for touches on the rising balloons
 - Puzzles mode uses `pzPick(idx)` (tray buttons via the shared `activeKeyMap`; Space repeats the prompt)
 - Trace mode is drawn with pointer events (`trDown`/`trMove`/`trUp` on the board); keys go to `handleTraceKey(key)` (Space repeats the prompt, H shows how, Backspace starts over)
+- Piano mode is touch-only: pointer events on the keyboard go to `pnPress()` → `pnJudge()`; the master keydown handler ignores every key but Escape
 - Where Is It? picture levels use `handleWhereisKey(key)` for number keys and `wiPointer(e)` for touches on the picture (its riddle level uses the shared `handleAnswer`)
 - School Day mode uses `scPick(idx)` (choice buttons via the shared `activeKeyMap`; Space repeats the prompt via `scSayPrompt()`)
 - Christmas mode uses `handleXmasKey(key)`: number keys pick from the tray (or, in Santa's Sleigh, the house with that number), Space repeats the question
 
-**26 Game Modes** (keys 1-9, 0, E, R, G, K, N, T, F, P, W, M, B, J, C, D, I, A):
+**27 Game Modes** (keys 1-9, 0, E, R, G, K, N, T, F, P, W, M, B, J, C, D, I, A, plus the touch-only Piano):
 1. **Colors** — Find the named color swatch
 2. **Shapes** — Find the named shape (SVG)
 3. **Count** — Count emoji items and press the number
@@ -102,6 +105,7 @@ C. **Christmas** — Five Christmas activities in one snowy night village (`js/c
 
 A. **Trace** — Trace a figure with Apple Pencil (or a finger or mouse) on a chalkboard (5 levels): Lines & Curves, Shapes, Numbers 0-9, Big Letters, Little Letters (`TR_FIGURES`). Each stroke is a soft "road" with a dotted middle, a numbered green start dot, direction chevrons, a buddy (🐝, 🐭, …) and a treat at its end; strokes follow preschool handwriting order and direction (circles start at the top, counterclockwise). Strokes are written in a tiny path language (`M`/`L`/`Q`/`D` dot/`E` elliptical arc by angles) parsed by `trParse()` and resampled to 1-unit spacing so a point's index is its distance along the stroke; little letters are zoomed to fill the board (`trFit`). Progress only advances near the frontier (`TR_LOOKAHEAD`) and only while the pen moves in the stroke's direction, so strokes must be traced in order and the right way, while wobbles inside the road are forgiven; the road fills with color behind the pen and a rising note plays as it goes. Lots of ink far off the road in one pen-down (`TR_OOPS_LEN`) is an "oops": the stray ink fades and `resetStreak()` is called once per figure. One traced figure = one star; letters then show their picture word (A → 🍎). Pencil extras: pressure-sensitive ink, coalesced 240 Hz samples, a hover ring, and palm rejection (finger/palm contacts on the board are ignored for `TR_PALM_MS` after the Pencil was seen, and the Pencil always takes over from a touch; the global multi-touch guard also never blocks a stylus). Ink is redrawn on resize/rotation. Buttons (with keycaps) for Hear it (Space), Show me (H: a ghost hand demonstrates the remaining strokes) and Start over (⌫). `trPick()` re-rolls the seed to avoid figures traced recently and writes the final seed back into `currentRoundMeta`, so replays rebuild the same figure. Switching language re-labels (`trRelabel`); `goHome()` calls `trEndSession()`. Drawing itself has no keyboard equivalent — tracing is inherently a pointer activity
 
+🎹. **Piano** (touch-only, no home key — its card shows a 👆 badge; built for iPad) — A big rainbow piano (C4–C5, each white key its own color with its note name, C D E… or Dó Ré Mi… in PT, plus the five black keys) docked at the bottom of the screen (`.pn-dock`, fixed; the sound/language corner buttons are hidden via `body.piano-on`). Several fingers can play at once, and outside song play a finger can slide along the keys. Synth voices come from `Audio_.note(freq, instrument)` — 🎹 piano / 🔔 bells / 🤖 robot, chosen on the song picker or in free play and saved as `pianoInstrument`. `PN_SONGS` holds 11 public-domain songs with lyrics (Hot Cross Buns, Mary Had a Little Lamb, Twinkle, ABC Song, Old MacDonald, London Bridge, Row Your Boat, Jingle Bells, Wheels on the Bus, Itsy Bitsy Spider, Happy Birthday "dear Lu-a"), written as compact note tokens (`'C C G G A A G2'`, `c` = high C, `A#` = B♭) plus a lyric line with one syllable per note. 4 levels: Follow the Lights (the next key glows with a bouncing ⭐), Color Notes (the next note is a colored bubble on the "note road"; find the key of that color — black-key notes still glow), Copy Me (a 🦜 parrot plays up to 4 notes, the child plays them back; a miss replays them), and Free Play (no stars; a song box plays any song karaoke-style with the keys lighting up). In levels 1-3 **one song is the whole game**, like Puzzles: stars fill as the song goes, a wrong key still sounds but counts as one `resetStreak()`, and finishing plays the whole song back at tempo before the grand finale. Mistakes are keyed on the song (`describeRound().word` = song id), so Progress lists the song once and a replay jumps straight into it via `pnStartSong()` (in `nextRound()`). `goHome()` calls `pnEndSession()`, which clears every pending timer
 I. **Where Is It?** (PT: *Cadê?*) — Learn body parts, clothes and things in the room (5 levels). Levels 1-4 show a big hand-drawn SVG picture — My Face (hair, eyes, ears, nose, mouth; + eyebrows, cheeks, chin, neck), My Body (a whole kid: head, arms, hands, tummy, legs, feet; + neck, shoulders, elbows, fingers, knees, toes), Get Dressed (the kid in a random outfit, one item per slot: hat/cap/winter hat, glasses/sunglasses, scarf, shirt/dress/sweater/coat, mittens, pants/shorts/skirt, shoes/socks/boots), My Room (a bedroom with bed, pillow, teddy bear, lamp, table, window, curtains, door, clock, picture, books, plant, rug, ball, toy box, chair). Four things get numbered callouts (dashed leader lines on the kid pictures, badges beside the thing in the room). "Where is the nose?" / "Cadê o nariz?" — touch the thing itself or its badge, or press 1-4 (Space repeats). A wrong touch names what was touched ("That's the ear! Where is the nose?"); a right one glows, sparkles, and gives the child something to do for real ("Touch your nose! Beep!", "Clap your hands!") or a fact ("We sleep in the bed."). Easy words before 3 stars, all words after. Kid look (skin tone, hair color/style), outfit and colors are seeded, so replays are identical. Only `.wi-part` groups are hit-testable (`elementFromPoint`, topmost wins), with invisible enlarged hit shapes for small parts. Level 5, What Is It For?, is riddles with 4 emoji choices ("What do we see with?" → 👀); each riddle's `avoid` list keeps other fair answers out of the wrong choices. Data: `WI_FACE_PARTS`, `WI_BODY_PARTS`, `WI_CLOTHES` (+ `WI_SLOT_SPOTS`), `WI_ROOM_THINGS`, `WI_THINGS`, `WI_RIDDLES`; each item carries PT gender/plural (`g`, `ptPl`; EN `pl`) for "Cadê o/a/os/as…", "Essa é a…", etc.
 
 D. **School Day** — Get ready for school with a hand-drawn cartoon kid (inline SVG, `scKidSVG(wardrobe)`; every wearable is a layer, and items without a good emoji — raincoat, rain boots, winter hat — get choice icons cropped from the kid drawing via `scItemVisual`). 4 levels, 3 choices (4 at 3+ stars): **Get Dressed** (the kid starts in pajamas; "Put on your shirt!" — shirt → pants → socks → shoes → backpack, one item per star, so the outfit is derived from `stars` and replays exactly), **Morning Steps** (`SC_ROUTINE`: wake up → potty → brush teeth → get dressed → breakfast → shoes → backpack → bus → school; "What comes next?" with the last 2 steps shown, 1 at 3+ stars; distractors are always 3+ steps away so household order differences never make a wrong answer right; wrong picks explain "We already did that!" / "Not yet!"), **Pack Your Bag** ("What goes in your backpack?" — school things vs. silly too-big things like a bathtub or an elephant, which bonk off the bag; packed items peek out of the backpack (`scPacked`, display-only); at 3+ stars it sometimes flips to "What stays home?"), **Weather Ready** (sunny/rainy/snowy animated scene; pick what you need; a wrong pick is tried on for a moment — shorts in the snow — with a 🥶/🥵/💦 reaction). `goHome()` calls `scEndSession()`
@@ -121,7 +125,7 @@ D. **School Day** — Get ready for school with a hand-drawn cartoon kid (inline
 
 ## Design Constraints
 
-- **Keyboard-first, touch-supported**: Every game must work via keyboard keys with visual keycap badges showing which key to press. Every interaction must ALSO work by tapping (iPad support): give buttons click handlers, and use `TouchKB` for any free-typing input. (Exception: Trace, where drawing is pointer-only by nature; its helper actions still have keys.)
+- **Keyboard-first, touch-supported**: Every game must work via keyboard keys with visual keycap badges showing which key to press (exception: Piano is deliberately touch-only — the point is pressing the piano's own keys). Every interaction must ALSO work by tapping (iPad support): give buttons click handlers, and use `TouchKB` for any free-typing input. (Trace is similar: drawing is pointer-only by nature, but its helper actions still have keys.)
 - **No build tools**: Plain `<script>` tags sharing global scope. No modules, no bundler, no transpiler.
 - **No external dependencies**: Everything is self-contained. No CDN links, no npm packages.
 - **3-year-old audience**: Large visuals, simple choices (max 4 options), encouraging voice feedback. No auto-hints — adult supervision provides contextual scaffolding.

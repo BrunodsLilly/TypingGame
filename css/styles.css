@@ -180,8 +180,9 @@ body {
 .game-card.balloons { border-color: #ff4757;       } .game-card.balloons::before { background: #ff4757; }
 .game-card.puzzle { border-color: #0984e3;         } .game-card.puzzle::before { background: #0984e3; }
 .game-card.trace { border-color: #ffb142;          } .game-card.trace::before { background: #ffb142; }
-.game-card.whereis { border-color: #ff7f50;        } .game-card.whereis::before { background: #ff7f50; }
+.game-card.piano { border-color: #f368e0;          } .game-card.piano::before { background: #f368e0; }
 .game-card.school { border-color: #f59f00;         } .game-card.school::before { background: #f59f00; }
+.game-card.whereis { border-color: #ff7f50;        } .game-card.whereis::before { background: #ff7f50; }
 .game-card.xmas { border-color: #d62828;           } .game-card.xmas::before { background: linear-gradient(135deg, #d62828 0%, #1b7a3a 100%); opacity: 0.2; }
 .game-card.xmas .card-icon { animation: xmCardTwinkle 2.4s ease-in-out infinite; }
 @keyframes xmCardTwinkle {
@@ -2295,6 +2296,353 @@ body.kb-open .screen.game-screen { padding-bottom: 240px; }
 @keyframes pzFlap    { from { transform: scaleX(1); } to { transform: scaleX(0.55); } }
 @media (prefers-reduced-motion: reduce) {
     .pz-alive * { animation: none !important; }
+}
+
+/* ===== Piano (touch-only) ===== */
+.card-touch { font-size: 0.85rem; }
+
+body.piano-on {
+    --pn-keys: clamp(190px, 37dvh, 340px);
+    --pn-dock-h: calc(var(--pn-keys) + 76px);
+}
+/* The piano fills the bottom of the screen: tuck the corner buttons away */
+body.piano-on .sound-btn,
+body.piano-on .lang-btn { display: none; }
+.game-screen.pn-free .stars-bar,
+.game-screen.pn-free .streak-badge { visibility: hidden; }
+body.piano-on .game-screen .prompt-area { margin: 0 0 6px; }
+
+.pn-stage {
+    width: min(1100px, calc(100vw - 24px));
+    height: calc(100dvh - var(--pn-dock-h) - 120px);
+    min-height: 110px;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    padding: 4px 6px 10px;
+}
+.pn-stage > :first-child { margin-top: auto; }
+.pn-stage > :last-child { margin-bottom: auto; }
+
+/* Song picker */
+.pn-songs {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+    gap: 10px;
+    width: 100%;
+}
+.pn-song {
+    background: var(--card);
+    border: 3px solid var(--sc);
+    border-radius: 18px;
+    padding: 8px 6px 10px;
+    color: #fff;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    cursor: pointer;
+    font-family: inherit;
+    box-shadow: 0 4px 0 rgba(0,0,0,0.3);
+    transition: transform 0.1s;
+}
+.pn-song:active { transform: scale(0.94); }
+.pn-song-emoji { font-size: 2.1rem; line-height: 1.1; }
+.pn-song-name { font-weight: 800; font-size: 0.85rem; line-height: 1.15; text-align: center; }
+.pn-song-dots { display: flex; gap: 3px; margin-top: 2px; }
+.pn-song-dots i { width: 9px; height: 9px; border-radius: 50%; box-shadow: 0 1px 0 rgba(0,0,0,0.3); }
+.pn-songs-small .pn-song-emoji { font-size: 1.7rem; }
+.pn-box-title { font-weight: 800; font-size: 1.1rem; opacity: 0.85; }
+
+/* Instrument switch */
+.pn-insts { display: flex; gap: 10px; justify-content: center; }
+.pn-inst {
+    width: 54px;
+    height: 54px;
+    border-radius: 50%;
+    font-size: 1.6rem;
+    background: var(--card);
+    border: 3px solid var(--card-light);
+    cursor: pointer;
+    transition: transform 0.1s;
+}
+.pn-inst.on { border-color: #f368e0; box-shadow: 0 0 0 3px rgba(243,104,224,0.35), 0 0 16px rgba(243,104,224,0.5); }
+.pn-inst:active { transform: scale(0.9); }
+.pn-stop {
+    font-size: 1.8rem;
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    background: #fff;
+    border: 3px solid #f368e0;
+    box-shadow: 0 4px 0 rgba(0,0,0,0.3);
+    cursor: pointer;
+}
+.pn-stop:active { transform: scale(0.9); }
+
+/* Note road: one phrase of colored note bubbles with its lyrics */
+.pn-road-wrap {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+}
+.pn-road {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: flex-end;
+    gap: 14px 10px;
+    padding: 10px 6px;
+}
+.pn-bubble {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    min-width: 50px;
+}
+.pn-dot {
+    width: clamp(46px, 6.2vw, 66px);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: var(--bc);
+    color: #fff;
+    display: grid;
+    place-items: center;
+    font-weight: 900;
+    font-size: clamp(0.95rem, 2.2vw, 1.3rem);
+    text-shadow: 0 1px 3px rgba(0,0,0,0.45);
+    box-shadow: 0 4px 0 rgba(0,0,0,0.28), inset 0 -4px 0 rgba(0,0,0,0.12);
+    transition: transform 0.2s, opacity 0.2s;
+}
+.pn-bubble.blk .pn-dot { border: 3px solid #b2bec3; }
+.pn-syl {
+    font-size: clamp(1rem, 2.4vw, 1.4rem);
+    font-weight: 800;
+    opacity: 0.7;
+    white-space: nowrap;
+}
+.pn-bubble.done .pn-dot { opacity: 0.4; transform: scale(0.82); }
+.pn-bubble.done .pn-syl { opacity: 0.4; }
+.pn-bubble.now .pn-dot {
+    transform: scale(1.28);
+    box-shadow: 0 0 0 4px #fff, 0 0 22px 6px var(--bc);
+    animation: pnBubbleBounce 0.8s ease-in-out infinite;
+}
+.pn-bubble.now .pn-syl { opacity: 1; color: #fff; }
+.pn-bubble.sing .pn-dot { transform: scale(1.3); box-shadow: 0 0 0 4px #fff, 0 0 26px 8px var(--bc); }
+.pn-bubble.sing .pn-syl { opacity: 1; color: #ffeaa7; }
+.pn-bubble.sung .pn-dot { opacity: 0.55; }
+.pn-bubble.hide .pn-dot { background: #34405f; color: transparent; text-shadow: none; position: relative; }
+.pn-bubble.hide .pn-dot::after { content: '?'; position: absolute; color: rgba(255,255,255,0.5); }
+.pn-bubble.hide .pn-syl { visibility: hidden; }
+@keyframes pnBubbleBounce {
+    0%, 100% { transform: scale(1.28) translateY(0); }
+    50% { transform: scale(1.28) translateY(-7px); }
+}
+
+/* Copy Me parrot */
+.pn-parrot { display: flex; align-items: center; gap: 10px; }
+.pn-parrot-bird { font-size: clamp(2.4rem, 6vw, 3.4rem); display: inline-block; }
+.pn-parrot.singing .pn-parrot-bird { animation: pnParrotBob 0.45s ease-in-out infinite alternate; }
+.pn-say {
+    background: #fff;
+    color: #2d3436;
+    font-weight: 800;
+    font-size: clamp(1rem, 2.4vw, 1.3rem);
+    padding: 6px 14px;
+    border-radius: 16px;
+    position: relative;
+}
+.pn-say::before {
+    content: '';
+    position: absolute;
+    left: -8px;
+    top: 50%;
+    transform: translateY(-50%);
+    border: 8px solid transparent;
+    border-right-color: #fff;
+    border-left: 0;
+}
+@keyframes pnParrotBob {
+    from { transform: rotate(-8deg) translateY(0); }
+    to { transform: rotate(8deg) translateY(-6px); }
+}
+
+/* The piano itself, docked at the bottom */
+.pn-dock {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 5;
+    display: flex;
+    justify-content: center;
+    padding: 0 max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+    pointer-events: none;
+}
+.pn-case {
+    width: min(1100px, 100%);
+    padding: 0 12px 12px;
+    border-radius: 22px 22px 26px 26px;
+    background: linear-gradient(180deg, #7a4a2b 0%, #5a341d 40%, #3e2312 100%);
+    box-shadow: 0 -4px 24px rgba(0,0,0,0.45), inset 0 2px 0 rgba(255,255,255,0.18);
+    pointer-events: auto;
+}
+.pn-case, .pn-case * {
+    touch-action: none;
+    -webkit-touch-callout: none;
+}
+.pn-fall {
+    height: 46px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.pn-plate {
+    font-family: 'Comic Sans MS', 'Chalkboard SE', 'Segoe UI', system-ui, sans-serif;
+    font-weight: 800;
+    font-size: 1.05rem;
+    color: #f6d58e;
+    text-shadow: 0 1px 0 rgba(0,0,0,0.5);
+    letter-spacing: 1px;
+    opacity: 0.85;
+}
+.pn-keys {
+    position: relative;
+    height: var(--pn-keys);
+    display: flex;
+    gap: 5px;
+}
+.pn-key { cursor: pointer; }
+.pn-white {
+    flex: 1;
+    position: relative;
+    border-radius: 4px 4px 16px 16px;
+    background: linear-gradient(180deg, #ffffff 0%, #f7f7f7 52%, var(--kc-soft) 100%);
+    box-shadow: inset 0 -10px 0 rgba(0,0,0,0.1), 0 3px 0 rgba(0,0,0,0.35);
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding-bottom: 14px;
+    transition: transform 0.06s, background 0.12s, box-shadow 0.12s;
+}
+.pn-label {
+    width: clamp(36px, 5.6vw, 58px);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: var(--kc);
+    color: #fff;
+    display: grid;
+    place-items: center;
+    font-weight: 900;
+    font-size: clamp(0.9rem, 2.1vw, 1.25rem);
+    text-shadow: 0 1px 3px rgba(0,0,0,0.4);
+    box-shadow: 0 3px 0 rgba(0,0,0,0.2);
+    pointer-events: none;
+}
+.pn-white.pn-down,
+.pn-white.pn-lit {
+    background: linear-gradient(180deg, #ffffff 0%, var(--kc-soft) 30%, var(--kc) 100%);
+    transform: translateY(3px);
+    box-shadow: inset 0 -4px 0 rgba(0,0,0,0.12), 0 0 0 rgba(0,0,0,0.35);
+}
+.pn-white.pn-lit { box-shadow: 0 0 24px 6px var(--kc); z-index: 1; }
+.pn-white.pn-target {
+    z-index: 1;
+    animation: pnGlow 0.8s ease-in-out infinite alternate;
+}
+@keyframes pnGlow {
+    from { box-shadow: inset 0 -10px 0 rgba(0,0,0,0.1), 0 0 0 4px var(--kc), 0 0 10px 2px var(--kc); }
+    to { box-shadow: inset 0 -10px 0 rgba(0,0,0,0.1), 0 0 0 6px var(--kc), 0 0 34px 12px var(--kc); }
+}
+.pn-black {
+    position: absolute;
+    top: 0;
+    z-index: 2;
+    left: calc((100% + 5px) * var(--b) / 8 - 2.5px);
+    width: calc((100% - 35px) / 8 * 0.6);
+    height: 57%;
+    transform: translateX(-50%);
+    border-radius: 0 0 9px 9px;
+    background: linear-gradient(180deg, #2b2b2b 0%, #111 85%, #333 100%);
+    box-shadow: inset 0 -6px 0 rgba(255,255,255,0.08), 0 4px 6px rgba(0,0,0,0.5);
+    transition: background 0.1s;
+}
+.pn-black.pn-down,
+.pn-black.pn-lit {
+    background: linear-gradient(180deg, #555 0%, #3a3a3a 100%);
+    transform: translateX(-50%) translateY(2px);
+}
+.pn-black.pn-lit { box-shadow: 0 0 20px 6px rgba(255,234,167,0.8); }
+.pn-black.pn-target { animation: pnGlowBlack 0.8s ease-in-out infinite alternate; }
+@keyframes pnGlowBlack {
+    from { box-shadow: 0 0 0 3px #ffeaa7, 0 0 10px 2px #ffeaa7; }
+    to { box-shadow: 0 0 0 5px #ffeaa7, 0 0 30px 10px #ffeaa7; }
+}
+.pn-key.pn-good .pn-label { animation: pnPopLabel 0.35s ease-out; }
+.pn-key.pn-oops { animation: pnWiggle 0.4s ease-in-out; }
+.pn-key.pn-target.pn-nudge { animation: pnWiggle 0.4s ease-in-out, pnGlow 0.8s ease-in-out infinite alternate; }
+.pn-black.pn-target.pn-nudge { animation: pnGlowBlack 0.8s ease-in-out infinite alternate; }
+@keyframes pnPopLabel {
+    0% { transform: scale(1); }
+    50% { transform: scale(1.35); }
+    100% { transform: scale(1); }
+}
+@keyframes pnWiggle {
+    0%, 100% { translate: 0 0; }
+    25% { translate: -5px 0; }
+    75% { translate: 5px 0; }
+}
+
+/* Bouncing star over the next key, and notes floating up */
+.pn-pointer {
+    position: absolute;
+    top: -44px;
+    font-size: 2.1rem;
+    transform: translateX(-50%);
+    pointer-events: none;
+    opacity: 0;
+    z-index: 3;
+    transition: left 0.15s ease-out, opacity 0.2s;
+    filter: drop-shadow(0 2px 4px rgba(0,0,0,0.5));
+}
+.pn-pointer.show { opacity: 1; animation: pnPointerBounce 0.6s ease-in-out infinite alternate; }
+@keyframes pnPointerBounce {
+    from { margin-top: 0; }
+    to { margin-top: 8px; }
+}
+.pn-float {
+    position: absolute;
+    top: 0;
+    font-size: 2rem;
+    font-weight: 900;
+    pointer-events: none;
+    z-index: 4;
+    text-shadow: 0 2px 4px rgba(0,0,0,0.4);
+    animation: pnFloatUp 1.05s ease-out forwards;
+}
+@keyframes pnFloatUp {
+    0% { transform: translate(-50%, 0) scale(0.6); opacity: 0; }
+    15% { opacity: 1; }
+    100% { transform: translate(calc(-50% + var(--drift, 0px)), -150px) scale(1.3) rotate(-12deg); opacity: 0; }
+}
+
+/* Short landscape screens: smaller picker cards */
+@media (max-height: 700px) {
+    .pn-song-emoji { font-size: 1.6rem; }
+    .pn-songs { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; }
+    .pn-inst { width: 46px; height: 46px; font-size: 1.3rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .pn-bubble.now .pn-dot, .pn-parrot.singing .pn-parrot-bird,
+    .pn-pointer.show, .pn-key.pn-oops { animation: none; }
 }
 
 /* ===== Where Is It? (body parts, clothes, the room) ===== */
