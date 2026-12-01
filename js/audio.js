@@ -17,8 +17,9 @@
  *   bell: (freq: number, dur?: number, vol?: number) => void,
  *   jingle: (n?: number) => void,
  *   pop: (freq?: number, vol?: number) => void,
+ *   whoosh: (dur?: number, vol?: number) => void,
  *   note: (freq: number, instrument?: string) => void,
- *   speak: (text: string, rate?: number, language?: string) => void,
+ *   speak: (text: string, rate?: number, language?: string, pitch?: number) => void,
  *   toggle: () => boolean,
  *   enabled: boolean
  * }}
@@ -188,6 +189,38 @@ const Audio_ = (() => {
         src.start();
     }
 
+    /**
+     * Plays a gust of wind: filtered noise that swells and fades while its
+     * pitch sweeps up and back down (the wolf's huffing and puffing).
+     * @param {number} [dur=0.8] - Length in seconds
+     * @param {number} [vol=0.4] - Peak gain (0-1)
+     */
+    function whoosh(dur = 0.8, vol = 0.4) {
+        if (!soundEnabled) return;
+        const c = getCtx();
+        const t0 = c.currentTime;
+        const len = Math.floor(c.sampleRate * dur);
+        const buf = c.createBuffer(1, len, c.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+        const src = c.createBufferSource();
+        src.buffer = buf;
+        const filter = c.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.Q.value = 1.1;
+        filter.frequency.setValueAtTime(350, t0);
+        filter.frequency.exponentialRampToValueAtTime(1500, t0 + dur * 0.45);
+        filter.frequency.exponentialRampToValueAtTime(500, t0 + dur);
+        const gain = c.createGain();
+        gain.gain.setValueAtTime(0.0001, t0);
+        gain.gain.exponentialRampToValueAtTime(vol, t0 + dur * 0.35);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+        src.connect(filter);
+        filter.connect(gain);
+        gain.connect(c.destination);
+        src.start(t0);
+    }
+
     /** @type {DynamicsCompressorNode|null} Shared bus for instrument notes (chords never clip). */
     let noteBus = null;
 
@@ -291,14 +324,15 @@ const Audio_ = (() => {
      * @param {string} text - Text to speak
      * @param {number} [rate=0.85] - Speech rate (0.1 - 10)
      * @param {string} [language] - Language code ('en', 'pt', or 'ko'). Defaults to global `lang`.
+     * @param {number} [pitch=1.15] - Voice pitch (0-2); characters use it for a squeaky or a deep voice
      */
-    function speak(text, rate = 0.85, language) {
+    function speak(text, rate = 0.85, language, pitch = 1.15) {
         if (!soundEnabled) return;
         speechSynthesis.cancel();
         const useLang = language || (typeof lang !== 'undefined' ? lang : 'en');
         const u = new SpeechSynthesisUtterance(text);
         u.rate = rate;
-        u.pitch = 1.15;
+        u.pitch = pitch;
         u.volume = 1;
         if (useLang === 'pt') {
             u.lang = 'pt-BR';
@@ -342,7 +376,7 @@ const Audio_ = (() => {
     initVoice();
     ['pointerdown', 'touchend', 'mousedown', 'keydown'].forEach(ev =>
         window.addEventListener(ev, unlockAudio, { passive: true }));
-    return { correct, wrong, celebration, tap, melody, stopMusic, tone, bell, jingle, pop, note, speak, toggle, get enabled() { return soundEnabled; } };
+    return { correct, wrong, celebration, tap, melody, stopMusic, tone, bell, jingle, pop, whoosh, note, speak, toggle, get enabled() { return soundEnabled; } };
 })();
 
 // Sound button
