@@ -11,7 +11,9 @@
  *   wrong: () => void,
  *   celebration: () => void,
  *   tap: () => void,
- *   melody: (notes: Array<[number, number]>, beat?: number, timbre?: 'triangle'|'bell') => number,
+ *   melody: (notes: Array<[number, number]>, beat?: number, vol?: number|'triangle'|'bell', type?: OscillatorType|'bell') => number,
+ *   stopMusic: () => void,
+ *   tone: (freq: number, dur: number, type?: OscillatorType, vol?: number) => void,
  *   bell: (freq: number, dur?: number, vol?: number) => void,
  *   jingle: (n?: number) => void,
  *   pop: (freq?: number, vol?: number) => void,
@@ -89,24 +91,41 @@ const Audio_ = (() => {
         setTimeout(() => tone(1047, 0.3), 240);
     }
 
+    /** @type {number[]} Pending note timeouts of tunes still playing */
+    let musicTimers = [];
+
     /**
-     * Plays a music-box style tune.
+     * Plays a music-box style tune. A frequency of 0 is a rest.
      * @param {Array<[number, number]>} notes - [frequency Hz, beats] pairs
      * @param {number} [beat=0.25] - Seconds per beat
-     * @param {'triangle'|'bell'} [timbre='triangle'] - Music box or ringing bells
+     * @param {number|'triangle'|'bell'} [vol=0.2] - Gain per note (0-1); lower for
+     *   lullabies. A timbre string here is shorthand for the `type` argument.
+     * @param {OscillatorType|'bell'} [type='triangle'] - Oscillator waveform, or
+     *   'bell' for ringing bells
      * @returns {number} Total length in seconds
      */
-    function melody(notes, beat = 0.25, timbre = 'triangle') {
+    function melody(notes, beat = 0.25, vol = 0.2, type = 'triangle') {
+        if (typeof vol === 'string') { type = vol; vol = 0.2; }
         let at = 0;
         notes.forEach(([freq, beats]) => {
             const len = beats * beat;
-            setTimeout(() => {
-                if (timbre === 'bell') bell(freq, Math.max(0.5, len * 2.2), 0.2);
-                else tone(freq, len * 0.95, 'triangle', 0.2);
-            }, at * 1000);
+            if (freq > 0) {
+                const id = setTimeout(() => {
+                    musicTimers = musicTimers.filter(x => x !== id);
+                    if (type === 'bell') bell(freq, Math.max(0.5, len * 2.2), vol);
+                    else tone(freq, len * 0.95, type, vol);
+                }, at * 1000);
+                musicTimers.push(id);
+            }
             at += len;
         });
         return at;
+    }
+
+    /** Silences any tune still queued by melody() (e.g. when leaving a game). */
+    function stopMusic() {
+        musicTimers.forEach(clearTimeout);
+        musicTimers = [];
     }
 
     /**
@@ -323,7 +342,7 @@ const Audio_ = (() => {
     initVoice();
     ['pointerdown', 'touchend', 'mousedown', 'keydown'].forEach(ev =>
         window.addEventListener(ev, unlockAudio, { passive: true }));
-    return { correct, wrong, celebration, tap, melody, bell, jingle, pop, note, speak, toggle, get enabled() { return soundEnabled; } };
+    return { correct, wrong, celebration, tap, melody, stopMusic, tone, bell, jingle, pop, note, speak, toggle, get enabled() { return soundEnabled; } };
 })();
 
 // Sound button

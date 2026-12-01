@@ -264,6 +264,8 @@ function getLevel(game) {
 /** Returns to the home screen, resetting all game state. */
 function goHome() {
     Audio_.tap();
+    clearTimeout(finaleTimer);
+    finaleTimer = null;
     homeScreen.classList.add('active');
     gameScreen.classList.remove('active');
     keyHintBar.style.display = 'none';
@@ -280,11 +282,15 @@ function goHome() {
     if (typeof farmEndSession === 'function') farmEndSession();
     if (typeof balloonEndSession === 'function') balloonEndSession();
     if (typeof pzEndSession === 'function') pzEndSession();
+    if (typeof busEndSession === 'function') busEndSession();
+    if (typeof feedEndSession === 'function') feedEndSession();
+    if (typeof goodnightEndSession === 'function') goodnightEndSession();
     if (typeof trEndSession === 'function') trEndSession();
     if (typeof pnEndSession === 'function') pnEndSession();
     if (typeof wiEndSession === 'function') wiEndSession();
     if (typeof scEndSession === 'function') scEndSession();
     if (typeof xmasEndSession === 'function') xmasEndSession();
+    Audio_.stopMusic();
     updateHomeLevelBadges();
     startHomeTips();
 }
@@ -307,6 +313,8 @@ function toggleLang() {
         // …and so does a figure being traced
         else if (currentGame === 'trace' && typeof trRelabel === 'function') trRelabel();
         else if (currentGame === 'xmas' && typeof xmasRelabel === 'function') xmasRelabel();
+        // The toddler games may re-label in place too (busRelabel, feedRelabel, goodnightRelabel)
+        else if (typeof window[currentGame + 'Relabel'] === 'function') window[currentGame + 'Relabel']();
         else nextRound();
     }
 }
@@ -410,6 +418,7 @@ const GAME_TINTS = {
     whereis: '#ff7f50',
     school: '#f59f00',
     xmas: '#d62828', piano: '#f368e0',
+    bus: '#f39c12', feed: '#20bf6b', goodnight: '#3c40c6',
 };
 
 function startGame(game) {
@@ -526,6 +535,9 @@ function updateStreak() {
     }
 }
 
+/** @type {number|null} Pending grand-finale / auto-return-home timeout */
+let finaleTimer = null;
+
 /**
  * Awards one star and increments the streak.
  * If all stars are earned, speaks congratulations and returns home.
@@ -542,11 +554,20 @@ function earnStar() {
     updateStreak();
     if (stars >= MAX_STARS) {
         if (typeof Progress !== 'undefined') Progress.recordFinale(currentGame);
-        setTimeout(() => {
+        // Goodnight Farm ends with its own calm, quiet bedtime finale
+        if (currentGame === 'goodnight' && typeof goodnightFinale === 'function') {
+            goodnightFinale();
+            return;
+        }
+        // Tracked so leaving early (Esc) can't let a stale finale yank the
+        // player out of the next game they start
+        const game = currentGame;
+        finaleTimer = setTimeout(() => {
+            if (currentGame !== game) return;
             showGrandFinale();
             Audio_.celebration();
             Audio_.speak(t('allStars'));
-            setTimeout(goHome, 3000);
+            finaleTimer = setTimeout(goHome, 3000);
         }, 1200);
     }
 }
@@ -599,6 +620,16 @@ function describeRound() {
     }
     if (currentGame === 'puzzle' && typeof pzState !== 'undefined' && pzState) {
         return { label: lang === 'pt' ? pzState.def.pt : pzState.def.name, emoji: pzState.def.emoji };
+    }
+    if (currentGame === 'bus' && typeof busState !== 'undefined' && busState) {
+        const part = busState.level === 1 ? busState.parts[busTarget()] : null;
+        return part ? { label: busTxt(part).where, emoji: part.emoji || '🚌' } : { label: t('gameNames').bus, emoji: '🚌' };
+    }
+    if (currentGame === 'feed' && typeof feedState !== 'undefined' && feedState) {
+        return { label: (promptText.textContent || '').trim().slice(0, 60), emoji: feedState.friend.emoji };
+    }
+    if (currentGame === 'goodnight' && typeof gnState !== 'undefined' && gnState) {
+        return { label: t('gameNames').goodnight, emoji: '🌙' };
     }
     if (currentGame === 'trace' && typeof trState !== 'undefined' && trState) {
         return { label: trLabel(trState.pool, trState.fig), emoji: trState.fig.icon || '✏️' };
@@ -813,6 +844,9 @@ function dispatchRound() {
         case 'whereis':   whereisRound();   break;
         case 'school':    schoolRound();    break;
         case 'xmas':      xmasRound();      break;
+        case 'bus':       busRound();       break;
+        case 'feed':      feedRound();      break;
+        case 'goodnight': goodnightRound(); break;
     }
 }
 
@@ -832,7 +866,7 @@ document.addEventListener('keydown', (e) => {
             openProgressScreen();
             return;
         }
-        const gameMap = { '1': 'colors', '2': 'shapes', '3': 'count', '4': 'letters', '5': 'animals', '6': 'math', '7': 'words', '8': 'patterns', '9': 'rhymes', '0': 'memory', 'e': 'opposites', 'r': 'reading', 'g': 'geometry', 'k': 'korean', 'n': 'numberfun', 't': 'takeaway', 'f': 'fixword', 'p': 'portuguese', 'w': 'wordsearch', 'm': 'farm', 'b': 'balloons', 'j': 'puzzle', 'd': 'school', 'c': 'xmas', 'i': 'whereis', 'a': 'trace' };
+        const gameMap = { '1': 'colors', '2': 'shapes', '3': 'count', '4': 'letters', '5': 'animals', '6': 'math', '7': 'words', '8': 'patterns', '9': 'rhymes', '0': 'memory', 'e': 'opposites', 'r': 'reading', 'g': 'geometry', 'k': 'korean', 'n': 'numberfun', 't': 'takeaway', 'f': 'fixword', 'p': 'portuguese', 'w': 'wordsearch', 'm': 'farm', 'b': 'balloons', 'j': 'puzzle', 'd': 'school', 'c': 'xmas', 'i': 'whereis', 'a': 'trace', 'u': 'bus', 'y': 'feed', 'z': 'goodnight' };
         if (gameMap[key]) {
             // Visual feedback on the card
             const card = document.querySelector(`.game-card[data-key="${key}"]`);
@@ -953,6 +987,17 @@ document.addEventListener('keydown', (e) => {
             e.preventDefault();
             handleBalloonKey(key);
         }
+        return;
+    }
+
+    // Toddler games (Wheels on the Bus, Feed the Animals, Goodnight Farm):
+    // every key does something, so keyboard mashing is always rewarded
+    if (currentGame === 'bus' || currentGame === 'feed' || currentGame === 'goodnight') {
+        if (key === ' ') e.preventDefault();
+        if (e.repeat) return;
+        if (currentGame === 'bus') handleBusKey(key);
+        else if (currentGame === 'feed') handleFeedKey(key);
+        else handleGoodnightKey(key);
         return;
     }
 
