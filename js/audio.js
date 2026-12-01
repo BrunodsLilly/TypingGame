@@ -11,7 +11,9 @@
  *   wrong: () => void,
  *   celebration: () => void,
  *   tap: () => void,
- *   melody: (notes: Array<[number, number]>, beat?: number) => number,
+ *   melody: (notes: Array<[number, number]>, beat?: number, timbre?: 'triangle'|'bell') => number,
+ *   bell: (freq: number, dur?: number, vol?: number) => void,
+ *   jingle: (n?: number) => void,
  *   pop: (freq?: number, vol?: number) => void,
  *   note: (freq: number, instrument?: string) => void,
  *   speak: (text: string, rate?: number, language?: string) => void,
@@ -91,15 +93,54 @@ const Audio_ = (() => {
      * Plays a music-box style tune.
      * @param {Array<[number, number]>} notes - [frequency Hz, beats] pairs
      * @param {number} [beat=0.25] - Seconds per beat
+     * @param {'triangle'|'bell'} [timbre='triangle'] - Music box or ringing bells
      * @returns {number} Total length in seconds
      */
-    function melody(notes, beat = 0.25) {
+    function melody(notes, beat = 0.25, timbre = 'triangle') {
         let at = 0;
         notes.forEach(([freq, beats]) => {
-            setTimeout(() => tone(freq, beats * beat * 0.95, 'triangle', 0.2), at * 1000);
-            at += beats * beat;
+            const len = beats * beat;
+            setTimeout(() => {
+                if (timbre === 'bell') bell(freq, Math.max(0.5, len * 2.2), 0.2);
+                else tone(freq, len * 0.95, 'triangle', 0.2);
+            }, at * 1000);
+            at += len;
         });
         return at;
+    }
+
+    /**
+     * Plays a ringing bell: a sine fundamental plus two quickly-fading
+     * inharmonic partials, which is what makes a bell sound like a bell.
+     * @param {number} freq - Fundamental in Hz
+     * @param {number} [dur=1.2] - Ring time in seconds
+     * @param {number} [vol=0.2] - Peak gain (0-1)
+     */
+    function bell(freq, dur = 1.2, vol = 0.2) {
+        if (!soundEnabled) return;
+        const c = getCtx();
+        const t0 = c.currentTime;
+        [[1, 1], [2.756, 0.32], [5.404, 0.12]].forEach(([mult, amp]) => {
+            const osc = c.createOscillator();
+            const gain = c.createGain();
+            osc.type = 'sine';
+            osc.frequency.value = freq * mult;
+            const end = t0 + dur / Math.sqrt(mult);
+            gain.gain.setValueAtTime(0.0001, t0);
+            gain.gain.exponentialRampToValueAtTime(vol * amp, t0 + 0.006);
+            gain.gain.exponentialRampToValueAtTime(0.0001, end);
+            osc.connect(gain);
+            gain.connect(c.destination);
+            osc.start(t0);
+            osc.stop(end + 0.02);
+        });
+    }
+
+    /** Sleigh bells: a quick shimmer of tiny high bells. */
+    function jingle(n = 9) {
+        for (let i = 0; i < n; i++) {
+            setTimeout(() => bell(2300 + Math.random() * 900, 0.22, 0.05), i * 60 + Math.random() * 30);
+        }
     }
 
     /**
@@ -282,7 +323,7 @@ const Audio_ = (() => {
     initVoice();
     ['pointerdown', 'touchend', 'mousedown', 'keydown'].forEach(ev =>
         window.addEventListener(ev, unlockAudio, { passive: true }));
-    return { correct, wrong, celebration, tap, melody, pop, note, speak, toggle, get enabled() { return soundEnabled; } };
+    return { correct, wrong, celebration, tap, melody, bell, jingle, pop, note, speak, toggle, get enabled() { return soundEnabled; } };
 })();
 
 // Sound button
