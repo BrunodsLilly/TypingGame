@@ -193,6 +193,12 @@ const GAME_LEVELS = {
         { name: 'Big Letters', ptName: 'Letras Grandes', desc: 'A B C', ptDesc: 'A B C', emoji: '🔠' },
         { name: 'Little Letters', ptName: 'Letras Pequenas', desc: 'a b c', ptDesc: 'a b c', emoji: '🔡' },
     ],
+    school: [
+        { name: 'Get Dressed', ptName: 'Vestir a Roupa', desc: 'Put on your clothes!', ptDesc: 'Coloque a roupa!', emoji: '👕' },
+        { name: 'Morning Steps', ptName: 'Rotina da Manhã', desc: 'What comes next?', ptDesc: 'O que vem depois?', emoji: '🪥' },
+        { name: 'Pack Your Bag', ptName: 'Arrumar a Mochila', desc: 'What goes to school?', ptDesc: 'O que vai pra escola?', emoji: '🎒' },
+        { name: 'Weather Ready', ptName: 'Roupa do Tempo', desc: 'Sun, rain or snow?', ptDesc: 'Sol, chuva ou neve?', emoji: '☂️' },
+    ],
     xmas: [
         { name: 'Trim the Tree', ptName: 'Enfeite a Árvore', desc: 'Colors + counting', ptDesc: 'Cores + contar', emoji: '🎄' },
         { name: 'Twinkle Lights', ptName: 'Pisca-Pisca', desc: 'Which light comes next?', ptDesc: 'Qual luzinha vem depois?', emoji: '💡' },
@@ -262,6 +268,7 @@ function goHome() {
     if (typeof balloonEndSession === 'function') balloonEndSession();
     if (typeof pzEndSession === 'function') pzEndSession();
     if (typeof trEndSession === 'function') trEndSession();
+    if (typeof scEndSession === 'function') scEndSession();
     if (typeof xmasEndSession === 'function') xmasEndSession();
     updateHomeLevelBadges();
     startHomeTips();
@@ -385,6 +392,7 @@ const GAME_TINTS = {
     numberfun: '#6c5ce7', takeaway: '#16a085', fixword: '#a29bfe', portuguese: '#009c3b',
     wordsearch: '#a3cb38', farm: '#d35400', balloons: '#ff4757', puzzle: '#0984e3',
     trace: '#ffb142',
+    school: '#f59f00',
     xmas: '#d62828',
 };
 
@@ -575,6 +583,9 @@ function describeRound() {
     }
     if (currentGame === 'trace' && typeof trState !== 'undefined' && trState) {
         return { label: trLabel(trState.pool, trState.fig), emoji: trState.fig.icon || '✏️' };
+    }
+    if (currentGame === 'school' && typeof schoolState !== 'undefined' && schoolState) {
+        return { label: schoolState.desc.label.slice(0, 60), emoji: schoolState.desc.emoji };
     }
     // Some modes (e.g. Math) leave the prompt empty and put the question in
     // the extra area — the key hint bar always describes the round, so fall
@@ -771,6 +782,7 @@ function dispatchRound() {
         case 'balloons':  balloonsRound();  break;
         case 'puzzle':    puzzleRound();    break;
         case 'trace':     traceRound();     break;
+        case 'school':    schoolRound();    break;
         case 'xmas':      xmasRound();      break;
     }
 }
@@ -791,7 +803,7 @@ document.addEventListener('keydown', (e) => {
             openProgressScreen();
             return;
         }
-        const gameMap = { '1': 'colors', '2': 'shapes', '3': 'count', '4': 'letters', '5': 'animals', '6': 'math', '7': 'words', '8': 'patterns', '9': 'rhymes', '0': 'memory', 'e': 'opposites', 'r': 'reading', 'g': 'geometry', 'k': 'korean', 'n': 'numberfun', 't': 'takeaway', 'f': 'fixword', 'p': 'portuguese', 'w': 'wordsearch', 'm': 'farm', 'b': 'balloons', 'j': 'puzzle', 'c': 'xmas', 'd': 'trace' };
+        const gameMap = { '1': 'colors', '2': 'shapes', '3': 'count', '4': 'letters', '5': 'animals', '6': 'math', '7': 'words', '8': 'patterns', '9': 'rhymes', '0': 'memory', 'e': 'opposites', 'r': 'reading', 'g': 'geometry', 'k': 'korean', 'n': 'numberfun', 't': 'takeaway', 'f': 'fixword', 'p': 'portuguese', 'w': 'wordsearch', 'm': 'farm', 'b': 'balloons', 'j': 'puzzle', 'd': 'school', 'c': 'xmas', 'a': 'trace' };
         if (gameMap[key]) {
             // Visual feedback on the card
             const card = document.querySelector(`.game-card[data-key="${key}"]`);
@@ -936,6 +948,13 @@ document.addEventListener('keydown', (e) => {
             e.preventDefault();
             handleTraceKey(key);
         }
+        return;
+    }
+
+    // School Day: Space repeats the question; number keys go through activeKeyMap below
+    if (currentGame === 'school' && key === ' ') {
+        e.preventDefault();
+        if (typeof scSayPrompt === 'function') scSayPrompt();
         return;
     }
 
