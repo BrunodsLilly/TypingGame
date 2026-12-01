@@ -114,6 +114,10 @@ function mulberry32(seed) {
  * @type {Object<string, Array<{name: string, ptName: string, desc: string, ptDesc: string, emoji: string}>>}
  */
 const GAME_LEVELS = {
+    animals: [
+        { name: 'Who Says?', ptName: 'Quem Faz?', desc: 'Hear a sound, pick the animal', ptDesc: 'Ouça o som, escolha o bicho', emoji: '🔊' },
+        { name: 'Animal Farm', ptName: 'Fazenda dos Bichos', desc: 'Touch the animal that makes the sound!', ptDesc: 'Toque no bicho que faz o som!', emoji: '🐮' },
+    ],
     count: [
         { name: 'Count Things', ptName: 'Contar', desc: 'Count 1-10', ptDesc: 'Conte 1-10', emoji: '🔢' },
         { name: 'Moving Mix', ptName: 'Mistura', desc: 'Count one kind!', ptDesc: 'Conte um tipo!', emoji: '🦋' },
@@ -182,6 +186,39 @@ const GAME_LEVELS = {
         { name: 'Nine Pieces', ptName: 'Nove Peças', desc: '9 pieces, faint guide', ptDesc: '9 peças, guia clarinho', emoji: '🔍' },
         { name: 'Twelve Pieces', ptName: 'Doze Peças', desc: '12 pieces, no guide!', ptDesc: '12 peças, sem guia!', emoji: '🏆' },
     ],
+    trace: [
+        { name: 'Lines & Curves', ptName: 'Linhas e Curvas', desc: 'Lines, waves & zigzags', ptDesc: 'Linhas, ondas e zigue-zagues', emoji: '〰️' },
+        { name: 'Shapes', ptName: 'Formas', desc: 'Circle, square, star…', ptDesc: 'Círculo, quadrado, estrela…', emoji: '⭐' },
+        { name: 'Numbers', ptName: 'Números', desc: 'Trace 0-9', ptDesc: 'Trace 0-9', emoji: '🔢' },
+        { name: 'Big Letters', ptName: 'Letras Grandes', desc: 'A B C', ptDesc: 'A B C', emoji: '🔠' },
+        { name: 'Little Letters', ptName: 'Letras Pequenas', desc: 'a b c', ptDesc: 'a b c', emoji: '🔡' },
+    ],
+    piano: [
+        { name: 'Follow the Lights', ptName: 'Siga as Luzes', desc: 'Tap the glowing keys', ptDesc: 'Toque nas teclas que brilham', emoji: '🌟' },
+        { name: 'Color Notes', ptName: 'Notas Coloridas', desc: 'Match the note colors', ptDesc: 'Combine as cores das notas', emoji: '🎨' },
+        { name: 'Copy Me', ptName: 'Repita Comigo', desc: 'The parrot plays, you copy!', ptDesc: 'O papagaio toca, você repete!', emoji: '🦜' },
+        { name: 'Free Play', ptName: 'Toque Livre', desc: 'Play anything + song box', ptDesc: 'Toque à vontade + caixinha de músicas', emoji: '🎹' },
+    ],
+    whereis: [
+        { name: 'My Face', ptName: 'Meu Rosto', desc: 'Nose, eyes, ears…', ptDesc: 'Nariz, olhos, orelhas…', emoji: '😊' },
+        { name: 'My Body', ptName: 'Meu Corpo', desc: 'Head, shoulders, knees & toes', ptDesc: 'Cabeça, ombro, joelho e pé', emoji: '🙆' },
+        { name: 'Get Dressed', ptName: 'Roupas', desc: 'Hats, shirts, shoes…', ptDesc: 'Chapéu, camiseta, sapato…', emoji: '👕' },
+        { name: 'My Room', ptName: 'Meu Quarto', desc: 'Bed, lamp, door…', ptDesc: 'Cama, abajur, porta…', emoji: '🛏️' },
+        { name: 'What Is It For?', ptName: 'Pra Que Serve?', desc: 'What do we see with?', ptDesc: 'Com o que a gente vê?', emoji: '🤔' },
+    ],
+    school: [
+        { name: 'Get Dressed', ptName: 'Vestir a Roupa', desc: 'Put on your clothes!', ptDesc: 'Coloque a roupa!', emoji: '👕' },
+        { name: 'Morning Steps', ptName: 'Rotina da Manhã', desc: 'What comes next?', ptDesc: 'O que vem depois?', emoji: '🪥' },
+        { name: 'Pack Your Bag', ptName: 'Arrumar a Mochila', desc: 'What goes to school?', ptDesc: 'O que vai pra escola?', emoji: '🎒' },
+        { name: 'Weather Ready', ptName: 'Roupa do Tempo', desc: 'Sun, rain or snow?', ptDesc: 'Sol, chuva ou neve?', emoji: '☂️' },
+    ],
+    xmas: [
+        { name: 'Trim the Tree', ptName: 'Enfeite a Árvore', desc: 'Colors + counting', ptDesc: 'Cores + contar', emoji: '🎄' },
+        { name: 'Twinkle Lights', ptName: 'Pisca-Pisca', desc: 'Which light comes next?', ptDesc: 'Qual luzinha vem depois?', emoji: '💡' },
+        { name: 'Build a Snowman', ptName: 'Boneco de Neve', desc: 'Big, medium, small!', ptDesc: 'Grande, médio, pequeno!', emoji: '⛄' },
+        { name: 'Jingle Bells', ptName: 'Sininhos', desc: 'Listen, then ring them back', ptDesc: 'Ouça e toque igual', emoji: '🔔' },
+        { name: "Santa's Sleigh", ptName: 'Trenó do Papai Noel', desc: 'Numbers: find the house!', ptDesc: 'Números: ache a casa!', emoji: '🛷' },
+    ],
 };
 
 /**
@@ -248,6 +285,11 @@ function goHome() {
     if (typeof busEndSession === 'function') busEndSession();
     if (typeof feedEndSession === 'function') feedEndSession();
     if (typeof goodnightEndSession === 'function') goodnightEndSession();
+    if (typeof trEndSession === 'function') trEndSession();
+    if (typeof pnEndSession === 'function') pnEndSession();
+    if (typeof wiEndSession === 'function') wiEndSession();
+    if (typeof scEndSession === 'function') scEndSession();
+    if (typeof xmasEndSession === 'function') xmasEndSession();
     Audio_.stopMusic();
     updateHomeLevelBadges();
     startHomeTips();
@@ -266,8 +308,11 @@ function toggleLang() {
     Audio_.tap();
     updateLangUI();
     if (currentGame) {
-        // A puzzle in progress just re-labels instead of starting over
+        // A puzzle (or a Christmas round) in progress just re-labels instead of starting over
         if (currentGame === 'puzzle' && typeof pzRelabel === 'function') pzRelabel();
+        // …and so does a figure being traced
+        else if (currentGame === 'trace' && typeof trRelabel === 'function') trRelabel();
+        else if (currentGame === 'xmas' && typeof xmasRelabel === 'function') xmasRelabel();
         // The toddler games may re-label in place too (busRelabel, feedRelabel, goodnightRelabel)
         else if (typeof window[currentGame + 'Relabel'] === 'function') window[currentGame + 'Relabel']();
         else nextRound();
@@ -369,6 +414,10 @@ const GAME_TINTS = {
     rhymes: '#3dc1d3', memory: '#fd79a8', opposites: '#5DADE2', reading: '#e17055', geometry: '#E8A0BF', korean: '#C0392B',
     numberfun: '#6c5ce7', takeaway: '#16a085', fixword: '#a29bfe', portuguese: '#009c3b',
     wordsearch: '#a3cb38', farm: '#d35400', balloons: '#ff4757', puzzle: '#0984e3',
+    trace: '#ffb142',
+    whereis: '#ff7f50',
+    school: '#f59f00',
+    xmas: '#d62828', piano: '#f368e0',
     bus: '#f39c12', feed: '#20bf6b', goodnight: '#3c40c6',
 };
 
@@ -506,11 +555,7 @@ function earnStar() {
     if (stars >= MAX_STARS) {
         if (typeof Progress !== 'undefined') Progress.recordFinale(currentGame);
         // Goodnight Farm ends with its own calm, quiet bedtime finale
-        if (currentGame === 'bus' && typeof busState !== 'undefined' && busState) {
-        const part = busState.level === 1 ? busState.parts[busTarget()] : null;
-        return part ? { label: busTxt(part).where, emoji: part.emoji || '🚌' } : { label: t('gameNames').bus, emoji: '🚌' };
-    }
-    if (currentGame === 'goodnight' && typeof goodnightFinale === 'function') {
+        if (currentGame === 'goodnight' && typeof goodnightFinale === 'function') {
             goodnightFinale();
             return;
         }
@@ -558,21 +603,43 @@ function describeRound() {
     if (currentGame === 'wordsearch' && typeof wsState !== 'undefined' && wsState) {
         return { label: wsState.target.word, emoji: wsState.target.emoji };
     }
-    if (currentGame === 'farm' && typeof farmState !== 'undefined' && farmState) {
+    if (typeof farmState !== 'undefined' && farmState && farmState.game === currentGame) {
         const a = farmState.animals[farmState.targetIdx];
+        // Animal Farm level: the sound is the question (the emoji would give it away)
+        if (farmState.mode === 'sound') return { label: `${t('whoSays')} "${farmSound(a.kind)}"?`, emoji: '🔊' };
         return { label: farmName(a.kind, a.color).phrase, emoji: a.kind.emoji };
     }
     if (currentGame === 'balloons' && typeof balloonState !== 'undefined' && balloonState) {
         return { label: balloonColorPhrase(balloonState.target), emoji: '🎈' };
     }
+    if (currentGame === 'whereis' && typeof wiState !== 'undefined' && wiState) {
+        return { label: wiWord(wiState.target), emoji: GAME_LEVELS.whereis[wiState.level].emoji };
+    }
+    if (currentGame === 'xmas' && typeof xmasState !== 'undefined' && xmasState) {
+        return xmasDescribe();
+    }
     if (currentGame === 'puzzle' && typeof pzState !== 'undefined' && pzState) {
         return { label: lang === 'pt' ? pzState.def.pt : pzState.def.name, emoji: pzState.def.emoji };
+    }
+    if (currentGame === 'bus' && typeof busState !== 'undefined' && busState) {
+        const part = busState.level === 1 ? busState.parts[busTarget()] : null;
+        return part ? { label: busTxt(part).where, emoji: part.emoji || '🚌' } : { label: t('gameNames').bus, emoji: '🚌' };
     }
     if (currentGame === 'feed' && typeof feedState !== 'undefined' && feedState) {
         return { label: (promptText.textContent || '').trim().slice(0, 60), emoji: feedState.friend.emoji };
     }
     if (currentGame === 'goodnight' && typeof gnState !== 'undefined' && gnState) {
         return { label: t('gameNames').goodnight, emoji: '🌙' };
+    }
+    if (currentGame === 'trace' && typeof trState !== 'undefined' && trState) {
+        return { label: trLabel(trState.pool, trState.fig), emoji: trState.fig.icon || '✏️' };
+    }
+    // Piano mistakes key on the song, so replaying one jumps into that song
+    if (currentGame === 'piano' && typeof pnState !== 'undefined' && pnState && pnState.song) {
+        return { label: pnTitle(pnState.song), emoji: pnState.song.emoji, word: pnState.song.id };
+    }
+    if (currentGame === 'school' && typeof schoolState !== 'undefined' && schoolState) {
+        return { label: schoolState.desc.label.slice(0, 60), emoji: schoolState.desc.emoji };
     }
     // Some modes (e.g. Math) leave the prompt empty and put the question in
     // the extra area — the key hint bar always describes the round, so fall
@@ -741,6 +808,10 @@ function nextRound() {
         const wordObj = WORDS_DATA.find(w => w.word === retry.word);
         if (wordObj) selectWord(wordObj);
     }
+    // A Piano mistake replays its song directly, skipping the song picker.
+    if (retry && retry.word && currentGame === 'piano' && typeof pnStartSong === 'function') {
+        pnStartSong(retry.word);
+    }
 }
 
 /** Dispatches to the current game mode's round function. */
@@ -768,6 +839,11 @@ function dispatchRound() {
         case 'farm':      farmRound();      break;
         case 'balloons':  balloonsRound();  break;
         case 'puzzle':    puzzleRound();    break;
+        case 'trace':     traceRound();     break;
+        case 'piano':     pianoRound();     break;
+        case 'whereis':   whereisRound();   break;
+        case 'school':    schoolRound();    break;
+        case 'xmas':      xmasRound();      break;
         case 'bus':       busRound();       break;
         case 'feed':      feedRound();      break;
         case 'goodnight': goodnightRound(); break;
@@ -790,7 +866,7 @@ document.addEventListener('keydown', (e) => {
             openProgressScreen();
             return;
         }
-        const gameMap = { '1': 'colors', '2': 'shapes', '3': 'count', '4': 'letters', '5': 'animals', '6': 'math', '7': 'words', '8': 'patterns', '9': 'rhymes', '0': 'memory', 'e': 'opposites', 'r': 'reading', 'g': 'geometry', 'k': 'korean', 'n': 'numberfun', 't': 'takeaway', 'f': 'fixword', 'p': 'portuguese', 'w': 'wordsearch', 'm': 'farm', 'b': 'balloons', 'j': 'puzzle', 'u': 'bus', 'y': 'feed', 'z': 'goodnight' };
+        const gameMap = { '1': 'colors', '2': 'shapes', '3': 'count', '4': 'letters', '5': 'animals', '6': 'math', '7': 'words', '8': 'patterns', '9': 'rhymes', '0': 'memory', 'e': 'opposites', 'r': 'reading', 'g': 'geometry', 'k': 'korean', 'n': 'numberfun', 't': 'takeaway', 'f': 'fixword', 'p': 'portuguese', 'w': 'wordsearch', 'm': 'farm', 'b': 'balloons', 'j': 'puzzle', 'd': 'school', 'c': 'xmas', 'i': 'whereis', 'a': 'trace', 'u': 'bus', 'y': 'feed', 'z': 'goodnight' };
         if (gameMap[key]) {
             // Visual feedback on the card
             const card = document.querySelector(`.game-card[data-key="${key}"]`);
@@ -854,6 +930,9 @@ document.addEventListener('keydown', (e) => {
 
     if (inputLocked) return;
 
+    // Piano is touch-only — only Escape (above) works from the keyboard
+    if (currentGame === 'piano') return;
+
     // Words mode: pick phase uses Space + number keys, spelling phase uses letters
     if (currentGame === 'words') {
         if (wordSelecting) {
@@ -892,8 +971,9 @@ document.addEventListener('keydown', (e) => {
         return;
     }
 
-    // Farm mode: number keys pick an animal, Space repeats the prompt
-    if (currentGame === 'farm') {
+    // Farm mode (and the Animals game's Animal Farm level): number keys pick
+    // an animal, Space repeats the prompt
+    if (currentGame === 'farm' || (currentGame === 'animals' && typeof farmState !== 'undefined' && farmState)) {
         if (/^[1-9 ]$/.test(key)) {
             e.preventDefault();
             handleFarmKey(key);
@@ -921,10 +1001,47 @@ document.addEventListener('keydown', (e) => {
         return;
     }
 
+    // Where Is It? pictures: number keys pick a numbered thing, Space repeats
+    // the question (the riddle level uses the choice buttons below instead)
+    if (currentGame === 'whereis' && typeof wiState !== 'undefined' && wiState) {
+        if (/^[1-4 ]$/.test(key)) {
+            e.preventDefault();
+            handleWhereisKey(key);
+        }
+        return;
+    }
+
+    // Christmas: number keys pick from the tray (or the house with that
+    // number), Space repeats the question
+    if (currentGame === 'xmas') {
+        if (/^[0-9 ]$/.test(key)) {
+            e.preventDefault();
+            handleXmasKey(key);
+        }
+        return;
+    }
+
     // Puzzle: number keys go through activeKeyMap below; Space repeats the prompt
     if (currentGame === 'puzzle' && key === ' ') {
         e.preventDefault();
         if (typeof pzSayPrompt === 'function') pzSayPrompt();
+        return;
+    }
+
+    // Trace: drawing is all pointer input; keys are helpers
+    // (Space repeats the prompt, H shows how, Backspace starts over)
+    if (currentGame === 'trace') {
+        if (key === ' ' || key === 'h' || key === 'backspace' || key === 'delete') {
+            e.preventDefault();
+            handleTraceKey(key);
+        }
+        return;
+    }
+
+    // School Day: Space repeats the question; number keys go through activeKeyMap below
+    if (currentGame === 'school' && key === ' ') {
+        e.preventDefault();
+        if (typeof scSayPrompt === 'function') scSayPrompt();
         return;
     }
 
@@ -990,6 +1107,12 @@ if (('ontouchstart' in window) || navigator.maxTouchPoints > 0) {
 
     document.addEventListener('touchstart', (e) => {
         syncPrimary(e);
+        // An Apple Pencil is never "an extra finger": it must always get
+        // through, even while a palm is resting on the glass (Trace game).
+        if (e.changedTouches[0].touchType === 'stylus') {
+            if (primaryTouchId === null) primaryTouchId = e.changedTouches[0].identifier;
+            return;
+        }
         if (primaryTouchId === null) {
             primaryTouchId = e.changedTouches[0].identifier;
             return;
