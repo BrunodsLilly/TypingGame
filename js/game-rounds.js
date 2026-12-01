@@ -5813,6 +5813,974 @@ function pzComplete() {
 }
 
 // ============================================
+// Trace It — Apple Pencil / finger tracing (key A)
+// ============================================
+//
+// A figure (a line, shape, number, or letter) is drawn as a soft "road" on a
+// chalkboard, one road per stroke, in handwriting stroke order. The child
+// traces each stroke from its green start dot (a little buddy waits there)
+// to the treat at its end; the road fills with color behind the pencil.
+//
+// Input is Pointer Events, so Apple Pencil, finger and mouse all work.
+// Apple Pencil gets extras: pressure-sensitive ink, coalesced (240 Hz)
+// samples for smooth lines, a hover ring on hover-capable iPads, and palm
+// rejection — once the Pencil has been used, finger/palm contacts on the
+// board are ignored for a while, and the Pencil always wins over a touch.
+//
+// Progress along a stroke only advances near its current frontier (a short
+// look-ahead window), so strokes must be traced from the start, in order,
+// in the right direction — but wobbles inside the road are forgiven. A lot
+// of ink far off the road in one pen-down is an "oops" (one resetStreak()
+// per figure). One traced figure = one star.
+
+/** Stroke sets per level: tolerance (road half-width) in board units (board = 100×100). */
+const TR_LEVELS = [
+  { pool: 'lines', tol: 10 },
+  { pool: 'shapes', tol: 9 },
+  { pool: 'digits', tol: 8 },
+  { pool: 'upper', tol: 8 },
+  { pool: 'lower', tol: 7 },
+];
+
+/** Buddies that ride along the stroke, and the treat waiting at its end. */
+const TR_BUDDIES = [
+  ['🐝', '🌻'], ['🐭', '🧀'], ['🐰', '🥕'], ['🐶', '🦴'], ['🐵', '🍌'],
+  ['🐞', '🍃'], ['🐢', '🍓'], ['🐿️', '🌰'], ['🐛', '🍎'], ['🐼', '🎋'],
+];
+
+/** Bright chalk/crayon ink colors. */
+const TR_INKS = ['#ff6b6b', '#ffa94d', '#ffd43b', '#69db7c', '#4dabf7', '#b197fc', '#f783ac', '#3bc9db'];
+
+/** A rising pentatonic "tracing song": one note per few units of progress. */
+const TR_NOTES = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.51];
+
+/** Look-ahead (board units) when searching for progress past the frontier. */
+const TR_LOOKAHEAD = 12;
+
+/** Off-road ink (board units) in one pen-down that counts as an "oops". */
+const TR_OOPS_LEN = 28;
+
+/** Touches on the board are ignored for this long after the Pencil was last seen (palm rejection). */
+const TR_PALM_MS = 8000;
+
+/** Builds a one-stroke 5-point star (pentagram) path. */
+function trStarPath() {
+  const v = [];
+  for (let k = 0; k < 5; k++) {
+    const a = (-90 + k * 72) * Math.PI / 180;
+    v.push([50 + 38 * Math.cos(a), 54 + 38 * Math.sin(a)]);
+  }
+  return 'M ' + [0, 2, 4, 1, 3, 0].map(i => `${v[i][0].toFixed(1)} ${v[i][1].toFixed(1)}`).join(' L ');
+}
+
+/** Builds a snail-shell spiral path, from the middle outward. */
+function trSpiralPath() {
+  const pts = [];
+  const turns = 1.75, n = 120;
+  for (let i = 0; i <= n; i++) {
+    const f = i / n;
+    const a = (-90 - f * turns * 360) * Math.PI / 180;
+    const r = 5 + f * 32;
+    pts.push(`${(50 + r * Math.cos(a)).toFixed(1)} ${(52 + r * Math.sin(a)).toFixed(1)}`);
+  }
+  return 'M ' + pts.join(' L ');
+}
+
+/**
+ * Every traceable figure. Strokes use a tiny path language in 100×100 board
+ * units: `M x y` move, `L x y` line, `Q cx cy x y` curve, `D x y` a dot to
+ * tap, and `E cx cy rx ry a0 a1` an elliptical arc from angle a0 to a1
+ * (degrees; 0 = right, 90 = down, so decreasing angles run counterclockwise
+ * on screen). Stroke order and direction follow common preschool
+ * handwriting practice (circles start at the top and go counterclockwise).
+ * Letter/number names come from `sym`; lines and shapes carry their own.
+ */
+const TR_FIGURES = {
+  lines: [
+    { id: 'down', icon: '⬇️', name: 'a line going down', pt: 'uma linha para baixo', label: '|', strokes: ['M 50 14 L 50 86'] },
+    { id: 'across', icon: '➡️', name: 'a line going across', pt: 'uma linha deitada', label: '—', strokes: ['M 14 50 L 86 50'] },
+    { id: 'slant', icon: '↙️', name: 'a slanty line', pt: 'uma linha inclinada', label: '/', strokes: ['M 72 16 L 28 84'] },
+    { id: 'slant2', icon: '↘️', name: 'a slanty line', pt: 'uma linha inclinada', label: '\\', strokes: ['M 28 16 L 72 84'] },
+    { id: 'cross', icon: '➕', name: 'a cross', pt: 'uma cruz', label: '+', strokes: ['M 50 16 L 50 84', 'M 16 50 L 84 50'] },
+    { id: 'ex', icon: '✖️', name: 'an X', pt: 'um X', label: '×', strokes: ['M 24 20 L 76 80', 'M 76 20 L 24 80'] },
+    { id: 'ring', icon: '⭕', name: 'a circle', pt: 'um círculo', label: '○', strokes: ['E 50 50 32 32 -90 -450'] },
+    { id: 'wave', icon: '🌊', name: 'a wave', pt: 'uma onda', label: '〰', strokes: ['M 10 50 Q 20 26 30 50 Q 40 74 50 50 Q 60 26 70 50 Q 80 74 90 50'] },
+    { id: 'zigzag', icon: '⚡', name: 'a zigzag', pt: 'um zigue-zague', label: 'ᐱᐱ', strokes: ['M 10 66 L 26 34 L 42 66 L 58 34 L 74 66 L 90 34'] },
+    { id: 'rainbow', icon: '🌈', name: 'a rainbow', pt: 'um arco-íris', label: '◠', strokes: ['E 50 76 36 46 180 360'] },
+    { id: 'hills', icon: '⛰️', name: 'bumpy hills', pt: 'morrinhos', label: '⌒⌒', strokes: ['E 23.3 66 13.3 26 180 360 E 50 66 13.3 26 180 360 E 76.7 66 13.3 26 180 360'] },
+    { id: 'spiral', icon: '🐌', name: 'a snail shell', pt: 'um caracol', label: '@', strokes: [trSpiralPath()] },
+  ],
+  shapes: [
+    { id: 'circle', icon: '⭕', name: 'a circle', pt: 'um círculo', label: '○', strokes: ['E 50 50 34 34 -90 -450'] },
+    { id: 'oval', icon: '🥚', name: 'an oval', pt: 'um oval', label: '⬯', strokes: ['E 50 50 24 37 -90 -450'] },
+    { id: 'square', icon: '🟥', name: 'a square', pt: 'um quadrado', label: '□', strokes: ['M 22 22 L 22 78 L 78 78 L 78 22 L 22 22'] },
+    { id: 'rect', icon: '🟦', name: 'a rectangle', pt: 'um retângulo', label: '▭', strokes: ['M 12 30 L 12 70 L 88 70 L 88 30 L 12 30'] },
+    { id: 'triangle', icon: '🔺', name: 'a triangle', pt: 'um triângulo', label: '△', strokes: ['M 50 14 L 16 80 L 84 80 L 50 14'] },
+    { id: 'diamond', icon: '🔷', name: 'a diamond', pt: 'um losango', label: '◇', strokes: ['M 50 10 L 24 50 L 50 90 L 76 50 L 50 10'] },
+    { id: 'heart', icon: '❤️', name: 'a heart', pt: 'um coração', label: '♡', strokes: ['E 33 34 17 17 0 -205 L 50 84 E 67 34 17 17 25 -180'] },
+    { id: 'star', icon: '⭐', name: 'a star', pt: 'uma estrela', label: '☆', strokes: [trStarPath()] },
+    { id: 'house', icon: '🏠', name: 'a house', pt: 'uma casinha', label: '⌂', strokes: ['M 20 46 L 50 16 L 80 46 L 80 84 L 20 84 L 20 46'] },
+  ],
+  digits: [
+    { sym: '0', strokes: ['E 50 50 22 35 -90 -450'] },
+    { sym: '1', strokes: ['M 36 26 L 52 15 L 52 85'] },
+    { sym: '2', strokes: ['E 50 35 20 20 -160 30 L 28 85 L 74 85'] },
+    { sym: '3', strokes: ['E 50 32 19 17 -160 90 E 50 67 21 18 -90 160'] },
+    { sym: '4', strokes: ['M 60 15 L 24 62 L 78 62', 'M 60 15 L 60 85'] },
+    { sym: '5', strokes: ['M 33 15 L 32 46 E 49 62 21 22 -140 150', 'M 33 15 L 70 15'] },
+    { sym: '6', strokes: ['M 66 17 Q 34 26 29 64 E 50 64 21 21 180 -180'] },
+    { sym: '7', strokes: ['M 28 15 L 72 15 L 42 85'] },
+    { sym: '8', strokes: ['E 50 32 17 17 -30 -270 E 50 67 20 18 -90 270 E 50 32 17 17 90 -30'] },
+    { sym: '9', strokes: ['E 50 34 20 19 0 -360 L 70 85'] },
+  ],
+  upper: [
+    { sym: 'A', strokes: ['M 50 15 L 28 85', 'M 50 15 L 72 85', 'M 36 60 L 64 60'] },
+    { sym: 'B', strokes: ['M 30 15 L 30 85', 'M 30 15 L 50 15 E 50 32.5 18 17.5 -90 90 L 30 50 L 52 50 E 52 67.5 20 17.5 -90 90 L 30 85'] },
+    { sym: 'C', strokes: ['E 50 50 25 35 -40 -320'] },
+    { sym: 'D', strokes: ['M 30 15 L 30 85', 'M 30 15 L 40 15 E 40 50 32 35 -90 90 L 30 85'] },
+    { sym: 'E', strokes: ['M 30 15 L 30 85', 'M 30 15 L 70 15', 'M 30 50 L 62 50', 'M 30 85 L 70 85'] },
+    { sym: 'F', strokes: ['M 30 15 L 30 85', 'M 30 15 L 70 15', 'M 30 50 L 62 50'] },
+    { sym: 'G', strokes: ['E 50 50 25 35 -40 -360 L 52 50'] },
+    { sym: 'H', strokes: ['M 28 15 L 28 85', 'M 72 15 L 72 85', 'M 28 50 L 72 50'] },
+    { sym: 'I', strokes: ['M 50 15 L 50 85', 'M 34 15 L 66 15', 'M 34 85 L 66 85'] },
+    { sym: 'J', strokes: ['M 62 15 L 62 66 E 46 66 16 19 0 165', 'M 44 15 L 78 15'] },
+    { sym: 'K', strokes: ['M 30 15 L 30 85', 'M 70 15 L 31 53', 'M 31 53 L 72 85'] },
+    { sym: 'L', strokes: ['M 32 15 L 32 85 L 70 85'] },
+    { sym: 'M', strokes: ['M 24 15 L 24 85', 'M 24 15 L 50 62 L 76 15 L 76 85'] },
+    { sym: 'N', strokes: ['M 28 15 L 28 85', 'M 28 15 L 72 85 L 72 15'] },
+    { sym: 'O', strokes: ['E 50 50 25 35 -90 -450'] },
+    { sym: 'P', strokes: ['M 30 15 L 30 85', 'M 30 15 L 50 15 E 50 33 19 18 -90 90 L 30 51'] },
+    { sym: 'Q', strokes: ['E 50 50 25 35 -90 -450', 'M 56 66 L 76 90'] },
+    { sym: 'R', strokes: ['M 30 15 L 30 85', 'M 30 15 L 50 15 E 50 33 19 18 -90 90 L 30 51', 'M 47 51 L 72 85'] },
+    { sym: 'S', strokes: ['E 50 32.5 21 17.5 -25 -270 E 50 67.5 22 17.5 -90 155'] },
+    { sym: 'T', strokes: ['M 24 15 L 76 15', 'M 50 15 L 50 85'] },
+    { sym: 'U', strokes: ['M 28 15 L 28 62 E 50 62 22 23 180 0 L 72 15'] },
+    { sym: 'V', strokes: ['M 24 15 L 50 85 L 76 15'] },
+    { sym: 'W', strokes: ['M 16 15 L 32 85 L 50 38 L 68 85 L 84 15'] },
+    { sym: 'X', strokes: ['M 28 15 L 72 85', 'M 72 15 L 28 85'] },
+    { sym: 'Y', strokes: ['M 28 15 L 50 50', 'M 72 15 L 50 50 L 50 85'] },
+    { sym: 'Z', strokes: ['M 28 15 L 72 15 L 28 85 L 72 85'] },
+  ],
+  lower: [
+    { sym: 'a', strokes: ['E 50 57 15 15 -40 -400', 'M 65 42 L 65 72'] },
+    { sym: 'b', strokes: ['M 35 12 L 35 72', 'E 50 57 15 15 180 540'] },
+    { sym: 'c', strokes: ['E 50 57 15 15 -40 -320'] },
+    { sym: 'd', strokes: ['E 50 57 15 15 -40 -400', 'M 65 12 L 65 72'] },
+    { sym: 'e', strokes: ['M 36 57 L 65 57 E 50 57 15 15 0 -320'] },
+    { sym: 'f', strokes: ['E 56 24 10 12 -30 -180 L 46 72', 'M 34 42 L 60 42'] },
+    { sym: 'g', strokes: ['E 50 57 15 15 -40 -400', 'M 65 42 L 65 82 E 53 82 12 10 0 160'] },
+    { sym: 'h', strokes: ['M 35 12 L 35 72', 'M 35 56 E 50 56 15 14 180 360 L 65 72'] },
+    { sym: 'i', strokes: ['M 50 42 L 50 72', 'D 50 28'] },
+    { sym: 'j', strokes: ['M 56 42 L 56 82 E 46 82 10 10 0 160', 'D 56 28'] },
+    { sym: 'k', strokes: ['M 35 12 L 35 72', 'M 63 42 L 36 58 L 65 72'] },
+    { sym: 'l', strokes: ['M 50 12 L 50 72'] },
+    { sym: 'm', strokes: ['M 28 42 L 28 72', 'M 28 54 E 39 54 11 12 180 360 L 50 72', 'M 50 54 E 61 54 11 12 180 360 L 72 72'] },
+    { sym: 'n', strokes: ['M 35 42 L 35 72', 'M 35 55 E 50 55 15 13 180 360 L 65 72'] },
+    { sym: 'o', strokes: ['E 50 57 15 15 -90 -450'] },
+    { sym: 'p', strokes: ['M 35 42 L 35 92', 'E 50 57 15 15 180 540'] },
+    { sym: 'q', strokes: ['E 50 57 15 15 -40 -400', 'M 65 42 L 65 92'] },
+    { sym: 'r', strokes: ['M 38 42 L 38 72', 'M 38 56 E 52 56 14 14 180 315'] },
+    { sym: 's', strokes: ['E 50 49.5 12 7.5 -20 -270 E 50 64.5 13 7.5 -90 155'] },
+    { sym: 't', strokes: ['M 48 20 L 48 66 E 56 66 8 6 180 10', 'M 36 42 L 62 42'] },
+    { sym: 'u', strokes: ['M 35 42 L 35 60 E 50 60 15 12 180 0 L 65 42', 'M 65 42 L 65 72'] },
+    { sym: 'v', strokes: ['M 33 42 L 50 72 L 67 42'] },
+    { sym: 'w', strokes: ['M 24 42 L 36 72 L 50 50 L 64 72 L 76 42'] },
+    { sym: 'x', strokes: ['M 35 42 L 65 72', 'M 65 42 L 35 72'] },
+    { sym: 'y', strokes: ['M 34 42 L 50 72', 'M 66 42 L 40 92'] },
+    { sym: 'z', strokes: ['M 35 42 L 65 42 L 35 72 L 65 72'] },
+  ],
+};
+
+/** Handwriting guide lines per pool: [y, style] (solid / dashed / faint). */
+const TR_GUIDES = {
+  digits: [[15, 'solid'], [50, 'dash'], [85, 'solid']],
+  upper: [[15, 'solid'], [50, 'dash'], [85, 'solid']],
+  lower: [[12, 'faint'], [42, 'dash'], [72, 'solid'], [92, 'faint']],
+};
+
+/**
+ * State of the figure being traced.
+ * @type {{fig: object, pool: string, strokes: Array<{pts: number[][], len: number, dot: boolean}>, guides: Array<[number, string]>,
+ *   si: number, prog: number, tol: number, ink: string, buddy: string, goal: string,
+ *   board: HTMLElement, guide: SVGElement, top: SVGElement, inkCv: HTMLCanvasElement, strayCv: HTMLCanvasElement,
+ *   inkSegs: number[][], pointerId: number|null, pointerType: string|null, last: number[]|null,
+ *   offLen: number, missed: boolean, done: boolean, noteAt: number, lastOops: number,
+ *   demo: {raf: number, t0: number}|null, ro: ResizeObserver|null}|null}
+ */
+let trState = null;
+
+/** Last time (ms) an Apple Pencil was seen on or above the board — drives palm rejection. */
+let trPenAt = -Infinity;
+
+/** Figures traced recently this session, so the same one doesn't come right back. */
+let trRecent = [];
+
+/** Parses one stroke of the mini path language into a raw polyline (or a dot). */
+function trParse(d) {
+  const tk = d.trim().split(/[\s,]+/);
+  const pts = [];
+  let i = 0, cur = null;
+  const num = () => parseFloat(tk[i++]);
+  while (i < tk.length) {
+    const c = tk[i++];
+    if (c === 'D') return { dot: true, raw: [[num(), num()]] };
+    if (c === 'M' || c === 'L') {
+      cur = [num(), num()];
+      pts.push(cur);
+    } else if (c === 'Q') {
+      const cx = num(), cy = num(), x = num(), y = num();
+      const [x0, y0] = cur;
+      for (let s = 1; s <= 20; s++) {
+        const t = s / 20, u = 1 - t;
+        pts.push([u * u * x0 + 2 * u * t * cx + t * t * x, u * u * y0 + 2 * u * t * cy + t * t * y]);
+      }
+      cur = [x, y];
+    } else if (c === 'E') {
+      const cx = num(), cy = num(), rx = num(), ry = num(), a0 = num(), a1 = num();
+      const n = Math.max(8, Math.ceil(Math.abs(a1 - a0) / 4));
+      for (let s = 0; s <= n; s++) {
+        const a = (a0 + (a1 - a0) * s / n) * Math.PI / 180;
+        pts.push([cx + rx * Math.cos(a), cy + ry * Math.sin(a)]);
+      }
+      cur = pts[pts.length - 1];
+    }
+  }
+  return { dot: false, raw: pts };
+}
+
+/** Resamples a polyline to points exactly 1 board unit apart (so index = distance). */
+function trResample(raw) {
+  const out = [raw[0].slice()];
+  let carry = 0;
+  for (let i = 1; i < raw.length; i++) {
+    const [ax, ay] = raw[i - 1], [bx, by] = raw[i];
+    const seg = Math.hypot(bx - ax, by - ay);
+    if (seg < 1e-6) continue;
+    let pos = 1 - carry;
+    while (pos <= seg) {
+      const t = pos / seg;
+      out.push([ax + (bx - ax) * t, ay + (by - ay) * t]);
+      pos += 1;
+    }
+    carry = seg - (pos - 1);
+  }
+  const last = raw[raw.length - 1], lp = out[out.length - 1];
+  if (Math.hypot(last[0] - lp[0], last[1] - lp[1]) > 0.3) out.push(last.slice());
+  return out;
+}
+
+/**
+ * Little letters are drawn on full handwriting lines (ascender to
+ * descender), which would leave an "a" tiny. Each one is zoomed (up to
+ * 1.8×) so its own ink fills the board; its guide lines zoom with it.
+ * Everything else is already drawn at board size.
+ * @returns {{s: number, cx: number, cy: number}} uniform zoom about (cx, cy) → board center
+ */
+function trFit(pool, parsed) {
+  if (pool !== 'lower') return { s: 1, cx: 50, cy: 50 };
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  parsed.forEach(p => p.raw.forEach(([x, y]) => {
+    x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+  }));
+  const s = Math.min(1.8, 72 / Math.max(1, y1 - y0), 76 / Math.max(1, x1 - x0));
+  return { s, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 };
+}
+
+/** Compiles a figure's stroke strings into resampled strokes (zoomed to fit), plus its guide lines. */
+function trCompile(fig, pool) {
+  const parsed = fig.strokes.map(trParse);
+  const f = trFit(pool, parsed);
+  const map = ([x, y]) => [50 + (x - f.cx) * f.s, 50 + (y - f.cy) * f.s];
+  const strokes = parsed.map(p => {
+    const raw = p.raw.map(map);
+    const pts = p.dot ? raw : trResample(raw);
+    return { pts, len: pts.length - 1, dot: p.dot };
+  });
+  const guides = (TR_GUIDES[pool] || [])
+    .map(([y, style]) => [50 + (y - f.cy) * f.s, style])
+    .filter(([y]) => y > 1 && y < 99);
+  return { strokes, guides };
+}
+
+/** Every figure, flattened, tagged with its pool. */
+function trAllFigures() {
+  const all = [];
+  Object.keys(TR_FIGURES).forEach(pool => TR_FIGURES[pool].forEach(f => all.push({ pool, fig: f })));
+  return all;
+}
+
+/** The figure's id (unique across pools). */
+function trId(pool, fig) { return fig.id || `${pool}:${fig.sym}`; }
+
+/** "the letter A" / "a letra A", "a zigzag" / "um zigue-zague", … */
+function trName(pool, fig) {
+  const pt = lang === 'pt';
+  switch (pool) {
+    case 'digits': return pt ? `o número ${fig.sym}` : `the number ${fig.sym}`;
+    case 'upper': return pt ? `a letra ${fig.sym}` : `the letter ${fig.sym}`;
+    case 'lower': return pt ? `a letrinha ${fig.sym.toUpperCase()}` : `the little letter ${fig.sym.toUpperCase()}`;
+    default: return pt ? fig.pt : fig.name;
+  }
+}
+
+/** What the prompt shows big: the character itself, or the shape's emoji. */
+function trShown(pool, fig) { return fig.sym || fig.icon; }
+
+/** A short label for the progress log. */
+function trLabel(pool, fig) { return fig.sym || (lang === 'pt' ? fig.pt : fig.name); }
+
+/** Points → SVG path data. */
+function trD(pts) {
+  return 'M ' + pts.map(p => `${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' L ');
+}
+
+/** Speaks the prompt again (speaker button / Space). */
+function trSayPrompt() {
+  const st = trState;
+  if (!st) return;
+  Audio_.speak(t('trSay').replace('%s', trName(st.pool, st.fig)));
+}
+
+/** Renders the prompt line ("✏️ Trace the letter A! 🔊"). */
+function trRenderPrompt() {
+  const st = trState;
+  promptEmoji.textContent = '';
+  // "Trace the letter [A]!" — the character (or the shape's emoji) stands out
+  const name = trName(st.pool, st.fig);
+  const hl = `<span class="prompt-highlight tr-shown" style="background:${st.ink}">${trShown(st.pool, st.fig)}</span>`;
+  const label = st.fig.sym ? name.replace(new RegExp(st.fig.sym + '$', 'i'), hl) : `${name} ${hl}`;
+  promptText.innerHTML = `<span class="farm-prompt-emoji">✏️</span> ${t('trPrompt').replace('%s', label)} <button class="farm-say" aria-label="say again">🔊</button>`;
+  promptText.querySelector('.farm-say').addEventListener('click', trSayPrompt);
+  const tools = extraArea.querySelectorAll('.tr-tool-label');
+  if (tools.length === 3) {
+    tools[0].textContent = t('trHear');
+    tools[1].textContent = t('trShowMe');
+    tools[2].textContent = t('trStartOver');
+  }
+  setKeyHint(t('trHint'));
+}
+
+/** Switching language mid-figure re-labels it instead of starting over. */
+function trRelabel() {
+  if (!trState) return;
+  trRenderPrompt();
+  if (!trState.done) trSayPrompt();
+}
+
+/** Stops the demo and observers (called from goHome and before each round). */
+function trEndSession() {
+  const st = trState;
+  if (st) {
+    trStopDemo();
+    if (st.ro) st.ro.disconnect();
+  }
+  trState = null;
+}
+
+/**
+ * Finds a seed whose first draw picks a figure not traced recently.
+ * @returns {number} the seed to build the round from
+ */
+function trPick(level, rngSeed, retry) {
+  const pool = TR_LEVELS[level].pool;
+  const figs = TR_FIGURES[pool];
+  // Re-roll the seed until it lands on a figure not traced recently. The
+  // final seed is written back into currentRoundMeta so a replayed mistake
+  // lands on the same figure directly (a retry never re-rolls).
+  let seed = rngSeed >>> 0;
+  for (let tries = 0; tries < 30; tries++) {
+    const idx = Math.floor(mulberry32(seed)() * figs.length);
+    if (retry || !trRecent.includes(trId(pool, figs[idx]))) break;
+    seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff;
+  }
+  return seed;
+}
+
+/**
+ * Sets up a Trace round: one figure to trace with Apple Pencil (or a finger
+ * or mouse). Runs synchronously inside nextRound()'s seeded window.
+ */
+function traceRound() {
+  trEndSession();
+  if (stars === 0 && !(currentRoundMeta && currentRoundMeta.retryId)) trRecent = [];
+  const level = Math.min(getLevel('trace'), TR_LEVELS.length - 1);
+  const cfg = TR_LEVELS[level];
+  const hard = stars >= 3;
+  const retry = !!(currentRoundMeta && currentRoundMeta.retryId);
+  const seed = trPick(level, currentRoundMeta ? currentRoundMeta.seed : Math.floor(Math.random() * 0x7fffffff), retry);
+  if (currentRoundMeta) currentRoundMeta.seed = seed;
+  const rng = mulberry32(seed);
+  const figs = TR_FIGURES[cfg.pool];
+  const fig = figs[Math.floor(rng() * figs.length)];
+  const [buddy, goal] = TR_BUDDIES[Math.floor(rng() * TR_BUDDIES.length)];
+  const ink = TR_INKS[Math.floor(rng() * TR_INKS.length)];
+  trRecent.push(trId(cfg.pool, fig));
+  if (trRecent.length > Math.max(1, Math.floor(figs.length / 2))) trRecent.shift();
+
+  const tol = cfg.tol * (hard ? 0.8 : 1);
+  const { strokes, guides } = trCompile(fig, cfg.pool);
+
+  extraArea.innerHTML = `
+    <div class="tr-frame">
+      <div class="tr-board" id="tr-board" style="--tr-ink:${ink}">
+        <svg class="tr-guide" viewBox="0 0 100 100" aria-hidden="true"></svg>
+        <canvas class="tr-ink"></canvas>
+        <canvas class="tr-stray"></canvas>
+        <svg class="tr-top" viewBox="0 0 100 100" aria-hidden="true"></svg>
+      </div>
+    </div>
+    <div class="tr-tools">
+      <button class="tr-tool" data-act="say">🔊 <span class="tr-tool-label"></span> ${keycapHTML('Space', 'small')}</button>
+      <button class="tr-tool" data-act="show">👀 <span class="tr-tool-label"></span> ${keycapHTML('H', 'small')}</button>
+      <button class="tr-tool" data-act="clear">🧽 <span class="tr-tool-label"></span> ${keycapHTML('⌫', 'small')}</button>
+    </div>`;
+  const board = extraArea.querySelector('#tr-board');
+  trState = {
+    fig, pool: cfg.pool, strokes, guides, si: 0, prog: 0, tol, ink, buddy, goal,
+    board, guide: board.querySelector('.tr-guide'), top: board.querySelector('.tr-top'),
+    inkCv: board.querySelector('.tr-ink'), strayCv: board.querySelector('.tr-stray'),
+    inkSegs: [], pointerId: null, pointerType: null, last: null,
+    offLen: 0, missed: false, done: false, noteAt: 0, lastOops: 0, demo: null, ro: null,
+  };
+  const st = trState;
+
+  trDrawGuide();
+  trDrawTop();
+  trResize();
+  if (typeof ResizeObserver === 'function') {
+    st.ro = new ResizeObserver(() => { if (trState === st) trResize(); });
+    st.ro.observe(board);
+  }
+
+  board.addEventListener('pointerdown', trDown);
+  board.addEventListener('pointermove', trMove);
+  board.addEventListener('pointerup', trUp);
+  board.addEventListener('pointercancel', trUp);
+  board.addEventListener('pointerleave', () => trHover(null));
+  // Belt and braces for iOS: never let a touch on the board scroll, zoom or select.
+  board.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
+  board.addEventListener('contextmenu', e => e.preventDefault());
+
+  extraArea.querySelectorAll('.tr-tool').forEach(btn => btn.addEventListener('click', () => {
+    const act = btn.dataset.act;
+    if (act === 'say') trSayPrompt();
+    else if (act === 'show') trShowMe();
+    else if (act === 'clear') trStartOver();
+  }));
+
+  choicesEl.className = 'choices';
+  choicesEl.innerHTML = '';
+  trRenderPrompt();
+  setTimeout(() => {
+    if (trState === st && currentGame === 'trace') {
+      Audio_.speak(t('trStart').replace('%s', trName(st.pool, st.fig)));
+    }
+  }, 300);
+}
+
+/** Draws the chalkboard: handwriting lines, roads, color fills, stroke numbers. */
+function trDrawGuide() {
+  const st = trState;
+  const w = st.tol * 1.75;
+  let g = '';
+  st.guides.forEach(([y, style]) => {
+    g += `<line class="tr-line tr-line-${style}" x1="3" x2="97" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}"/>`;
+  });
+  st.strokes.forEach((s, i) => {
+    if (s.dot) {
+      const [x, y] = s.pts[0];
+      g += `<circle class="tr-road" cx="${x}" cy="${y}" r="${(w / 2).toFixed(1)}"/>`;
+      g += `<circle class="tr-fill" id="tr-fill-${i}" cx="${x}" cy="${y}" r="${(w * 0.32).toFixed(1)}" style="opacity:0"/>`;
+      return;
+    }
+    const d = trD(s.pts);
+    g += `<path class="tr-road" d="${d}" stroke-width="${w.toFixed(1)}"/>`;
+  });
+  st.strokes.forEach((s, i) => {
+    if (s.dot) return;
+    const d = trD(s.pts);
+    g += `<path class="tr-center" d="${d}"/>`;
+    g += `<path class="tr-fill" id="tr-fill-${i}" d="${d}" stroke-width="${(w * 0.62).toFixed(1)}" stroke-dasharray="${s.len + 1} ${s.len + 2}" stroke-dashoffset="${s.len + 1}"/>`;
+  });
+  st.guide.innerHTML = g;
+}
+
+/** Draws the live layer: arrows on the current stroke, start dots, treat, buddy. */
+function trDrawTop() {
+  const st = trState;
+  let g = '<g class="tr-arrows"></g>';
+  // Little numbered dots on the strokes still to come, so the order is visible
+  st.strokes.forEach((s, i) => {
+    if (i <= st.si) return;
+    const [x, y] = s.pts[0];
+    g += `<g class="tr-later"><circle cx="${x}" cy="${y}" r="3.6"/><text x="${x}" y="${y}">${i + 1}</text></g>`;
+  });
+  if (st.si < st.strokes.length) {
+    const s = st.strokes[st.si];
+    const [x, y] = s.pts[0];
+    const r = Math.max(4.2, st.tol * 0.55);
+    g += `<g class="tr-start"><circle class="tr-start-ring" cx="${x}" cy="${y}" r="${r}"/>` +
+      `<circle class="tr-start-dot" cx="${x}" cy="${y}" r="${r}"/>` +
+      (st.strokes.length > 1 ? `<text x="${x}" y="${y}" font-size="${(r * 1.2).toFixed(1)}">${st.si + 1}</text>` : '') + '</g>';
+    if (!s.dot) {
+      const [gx, gy] = s.pts[s.len];
+      g += `<text class="tr-goal" x="${gx.toFixed(1)}" y="${gy.toFixed(1)}">${st.goal}</text>`;
+    }
+  }
+  g += `<g class="tr-demo"></g>`;
+  g += `<circle class="tr-hover" r="2.2" cx="-10" cy="-10"/>`;
+  g += `<text class="tr-buddy" x="0" y="0">${st.buddy}</text>`;
+  st.top.innerHTML = g;
+  trDrawArrows();
+  trMoveBuddy();
+}
+
+/** Direction chevrons along the still-untraced part of the current stroke. */
+function trDrawArrows() {
+  const st = trState;
+  const grp = st.top.querySelector('.tr-arrows');
+  if (!grp) return;
+  let g = '';
+  const s = st.strokes[st.si];
+  if (s && !s.dot) {
+    const gap = 13;
+    for (let k = Math.max(st.prog + 6, 7); k < s.len - 5; k += gap) {
+      const a = s.pts[k - 1], b = s.pts[k + 1];
+      const ang = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI;
+      g += `<path class="tr-arrow" d="M -1.4 -2 L 1.2 0 L -1.4 2" transform="translate(${s.pts[k][0].toFixed(1)} ${s.pts[k][1].toFixed(1)}) rotate(${ang.toFixed(0)})"/>`;
+    }
+  }
+  grp.innerHTML = g;
+}
+
+/** Puts the buddy at the frontier of the current stroke (perched just above it). */
+function trMoveBuddy(x, y) {
+  const st = trState;
+  const el = st.top.querySelector('.tr-buddy');
+  if (!el) return;
+  if (x === undefined) {
+    const s = st.strokes[Math.min(st.si, st.strokes.length - 1)];
+    const p = st.si < st.strokes.length ? s.pts[Math.min(st.prog, s.len)] : s.pts[s.len];
+    [x, y] = p;
+  }
+  el.setAttribute('transform', `translate(${x.toFixed(1)} ${Math.max(6, y - 8).toFixed(1)})`);
+}
+
+/** Sizes the ink canvases to the board (crisp on Retina) and redraws the ink. */
+function trResize() {
+  const st = trState;
+  if (!st) return;
+  const r = st.board.getBoundingClientRect();
+  if (!r.width) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 3);
+  [st.inkCv, st.strayCv].forEach(cv => {
+    cv.width = Math.round(r.width * dpr);
+    cv.height = Math.round(r.height * dpr);
+    const ctx = cv.getContext('2d');
+    ctx.setTransform(cv.width / 100, 0, 0, cv.height / 100, 0, 0);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+  });
+  const ctx = st.inkCv.getContext('2d');
+  ctx.strokeStyle = st.ink;
+  st.inkSegs.forEach(sg => trInkSeg(ctx, sg));
+}
+
+/** Strokes one ink segment [x0, y0, x1, y1, width] (board units). */
+function trInkSeg(ctx, sg) {
+  ctx.lineWidth = sg[4];
+  ctx.beginPath();
+  ctx.moveTo(sg[0], sg[1]);
+  ctx.lineTo(sg[2], sg[3]);
+  ctx.stroke();
+}
+
+/** Pointer position in board units (0-100). */
+function trToBoard(e) {
+  const r = trState.board.getBoundingClientRect();
+  return [(e.clientX - r.left) / r.width * 100, (e.clientY - r.top) / r.height * 100];
+}
+
+/** Ink width (board units) for an event: Apple Pencil pressure makes it thicker. */
+function trWidth(e) {
+  const base = trState.tol * 0.5;
+  if (e.pointerType !== 'pen') return base;
+  const p = e.pressure > 0 ? e.pressure : 0.5;
+  return base * (0.55 + Math.min(1, p) * 0.9);
+}
+
+/**
+ * Palm rejection: is this pointer allowed to draw? The Pencil always is.
+ * A finger is ignored for a while after the Pencil was last seen, and a
+ * very wide contact (a resting palm) is always ignored.
+ */
+function trAccepts(e) {
+  if (e.pointerType === 'pen') { trPenAt = performance.now(); return true; }
+  if (e.pointerType === 'touch') {
+    if (performance.now() - trPenAt < TR_PALM_MS) return false;
+    if ((e.width || 0) > 60 && (e.height || 0) > 60) return false;
+  }
+  return true;
+}
+
+/** Shows (or hides, with null) the hover ring where a hovering Pencil points. */
+function trHover(p) {
+  const st = trState;
+  if (!st) return;
+  const ring = st.top.querySelector('.tr-hover');
+  if (!ring) return;
+  ring.setAttribute('cx', p ? p[0].toFixed(1) : -10);
+  ring.setAttribute('cy', p ? p[1].toFixed(1) : -10);
+}
+
+/** @param {PointerEvent} e */
+function trDown(e) {
+  const st = trState;
+  if (!st || st.done || inputLocked) return;
+  e.preventDefault();
+  if (!trAccepts(e)) return;
+  if (st.pointerId !== null) {
+    // The Pencil beats a palm or finger that got there first
+    if (e.pointerType === 'pen' && st.pointerType !== 'pen') trLift();
+    else return;
+  }
+  trStopDemo();
+  trHover(null);
+  st.pointerId = e.pointerId;
+  st.pointerType = e.pointerType;
+  st.offLen = 0;
+  try { st.board.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
+  const p = trToBoard(e);
+  st.last = p;
+  trTrack(p, p, trWidth(e));
+}
+
+/** @param {PointerEvent} e */
+function trMove(e) {
+  const st = trState;
+  if (!st) return;
+  if (e.pointerType === 'pen') trPenAt = performance.now();
+  if (e.pointerId !== st.pointerId) {
+    // A hovering Pencil (no contact) gets a little ring showing where it'll land
+    if (e.pointerType === 'pen' && st.pointerId === null && !st.done) trHover(trToBoard(e));
+    return;
+  }
+  e.preventDefault();
+  let evs = (typeof e.getCoalescedEvents === 'function') ? e.getCoalescedEvents() : null;
+  if (!evs || !evs.length) evs = [e];
+  for (const ce of evs) {
+    if (!trState || trState !== st || st.pointerId === null) return;
+    const p = trToBoard(ce);
+    trTrack(st.last, p, trWidth(ce));
+    st.last = p;
+  }
+}
+
+/** @param {PointerEvent} e */
+function trUp(e) {
+  const st = trState;
+  if (!st || e.pointerId !== st.pointerId) return;
+  trLift();
+}
+
+/** The pen/finger left the board: maybe an "oops", and the stray ink fades away. */
+function trLift() {
+  const st = trState;
+  if (!st) return;
+  try { if (st.pointerId !== null) st.board.releasePointerCapture(st.pointerId); } catch (_) { /* ignore */ }
+  st.pointerId = null;
+  st.pointerType = null;
+  st.last = null;
+  const strayed = st.offLen > TR_OOPS_LEN;
+  st.offLen = 0;
+  // Stray ink fades, then the layer is wiped clean
+  const cv = st.strayCv;
+  cv.classList.add('tr-fade');
+  setTimeout(() => {
+    if (trState !== st) return;
+    cv.getContext('2d').clearRect(0, 0, 100, 100);
+    cv.classList.remove('tr-fade');
+  }, 650);
+  if (strayed && !st.done) trOops();
+}
+
+/** Lots of ink far off the road: a gentle nudge back to the buddy. */
+function trOops() {
+  const st = trState;
+  if (!st.missed) {
+    st.missed = true;
+    resetStreak();
+  }
+  const now = performance.now();
+  if (now - st.lastOops < 4000) return;
+  st.lastOops = now;
+  Audio_.melody([[392, 1], [330, 1.6]], 0.12);
+  const ring = st.top.querySelector('.tr-start');
+  if (ring) { ring.classList.remove('tr-nudge'); void ring.getBBox(); ring.classList.add('tr-nudge'); }
+  const msgs = t('trOops');
+  setTimeout(() => {
+    if (trState === st && !st.done) Audio_.speak(msgs[Math.floor(Math.random() * msgs.length)]);
+  }, 350);
+}
+
+/**
+ * Follows the pen from a to b in ≤1-unit steps: advances the current
+ * stroke's frontier, inks the path (on-road ink stays, stray ink fades), and
+ * finishes strokes as their ends are reached.
+ */
+function trTrack(a, b, width) {
+  const st = trState;
+  const dist = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const n = Math.max(1, Math.ceil(dist));
+  let onRoad = true;
+  let prev = a;
+  for (let k = 1; k <= n; k++) {
+    const q = [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n];
+    trAdvance(q, prev);
+    prev = q;
+    if (!trState || trState !== st) return;
+    if (trRoadDist(q) > st.tol * 1.6) onRoad = false;
+  }
+  if (!onRoad) st.offLen += Math.max(dist, 0.5);
+  const seg = [a[0], a[1], b[0], b[1], width];
+  if (onRoad) {
+    st.inkSegs.push(seg);
+    const ctx = st.inkCv.getContext('2d');
+    ctx.strokeStyle = st.ink;
+    trInkSeg(ctx, seg);
+  } else {
+    const ctx = st.strayCv.getContext('2d');
+    ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+    trInkSeg(ctx, seg);
+  }
+}
+
+/** Distance from q to the nearest point on any stroke of the figure. */
+function trRoadDist(q) {
+  let best = Infinity;
+  for (const s of trState.strokes) {
+    for (let j = 0; j < s.pts.length; j += 2) {
+      const d = Math.hypot(s.pts[j][0] - q[0], s.pts[j][1] - q[1]);
+      if (d < best) best = d;
+    }
+    const e = s.pts[s.pts.length - 1];
+    best = Math.min(best, Math.hypot(e[0] - q[0], e[1] - q[1]));
+  }
+  return best;
+}
+
+/**
+ * Moves the current stroke's frontier forward if the pen (at q, coming from
+ * prev) is near it AND heading the right way. The frontier only reaches a
+ * few units past the point of the path nearest the pen, so it can't be
+ * dragged along from a distance, and moving backwards never counts.
+ */
+function trAdvance(q, prev) {
+  const st = trState;
+  if (st.done || st.si >= st.strokes.length) return;
+  const s = st.strokes[st.si];
+  if (s.dot) {
+    if (Math.hypot(s.pts[0][0] - q[0], s.pts[0][1] - q[1]) <= st.tol * 1.3) trStrokeDone();
+    return;
+  }
+  let near = -1, nearD = Infinity, best = -1;
+  const lim = Math.min(s.len, st.prog + TR_LOOKAHEAD);
+  for (let j = st.prog; j <= lim; j++) {
+    const d = Math.hypot(s.pts[j][0] - q[0], s.pts[j][1] - q[1]);
+    if (d < nearD) { nearD = d; near = j; }
+    if (d <= st.tol) best = j;
+  }
+  // Must be on the road near the frontier (the look-ahead window)…
+  if (nearD > st.tol) return;
+  // …and moving along the stroke's direction (a pen that's just touched down may start anywhere)
+  if (prev) {
+    const mx = q[0] - prev[0], my = q[1] - prev[1];
+    if (Math.hypot(mx, my) > 0.05) {
+      const ta = s.pts[Math.max(0, near - 2)], tb = s.pts[Math.min(s.len, near + 2)];
+      if (mx * (tb[0] - ta[0]) + my * (tb[1] - ta[1]) < 0) return;
+    }
+  }
+  const target = Math.min(best, near + 3);
+  if (target <= st.prog) return;
+  st.prog = target;
+  const fill = st.guide.querySelector(`#tr-fill-${st.si}`);
+  if (fill) fill.setAttribute('stroke-dashoffset', (s.len + 1 - st.prog).toFixed(1));
+  const start = st.top.querySelector('.tr-start');
+  if (start) start.classList.add('tr-going');
+  // A note every few units: the tracing plays a little rising tune
+  const step = Math.max(10, s.len / 8);
+  if (st.prog - st.noteAt >= step) {
+    st.noteAt = st.prog;
+    const ni = Math.min(TR_NOTES.length - 1, Math.floor(st.prog / s.len * TR_NOTES.length));
+    Audio_.melody([[TR_NOTES[ni], 1]], 0.09);
+  }
+  trMoveBuddy();
+  trDrawArrows();
+  if (st.prog >= s.len) trStrokeDone();
+}
+
+/** A stroke is finished: munch the treat, then on to the next stroke (or done!). */
+function trStrokeDone() {
+  const st = trState;
+  const s = st.strokes[st.si];
+  const fill = st.guide.querySelector(`#tr-fill-${st.si}`);
+  if (fill) {
+    if (s.dot) fill.style.opacity = '1';
+    else fill.setAttribute('stroke-dashoffset', '0');
+  }
+  const goal = st.top.querySelector('.tr-goal');
+  const at = s.pts[s.len];
+  st.si++;
+  st.prog = 0;
+  st.noteAt = 0;
+  Audio_.pop(1800, 0.35);
+  Audio_.melody([[783.99, 1], [1046.5, 1.5]], 0.1);
+  if (st.si >= st.strokes.length) {
+    if (goal) goal.classList.add('tr-eaten');
+    trMoveBuddy(at[0], at[1]);
+    trComplete();
+    return;
+  }
+  trDrawTop();
+}
+
+/** The whole figure is traced: it glows, the buddy dances, a star is earned. */
+function trComplete() {
+  const st = trState;
+  st.done = true;
+  inputLocked = true;
+  trStopDemo();
+  trHover(null);
+  st.board.classList.add('tr-alive');
+  const start = st.top.querySelector('.tr-start');
+  if (start) start.remove();
+  st.top.querySelectorAll('.tr-arrows, .tr-later').forEach(el => el.remove());
+  const buddy = st.top.querySelector('.tr-buddy');
+  if (buddy) buddy.classList.add('tr-dance');
+
+  // Letters show off their picture word (A → 🍎)
+  let extra = '';
+  if (st.fig.sym && /[a-z]/i.test(st.fig.sym)) {
+    const L = st.fig.sym.toUpperCase();
+    const hint = LETTER_WORDS[L] || '';
+    const emoji = hint.split(' ')[0];
+    const word = hint.split(' ').slice(1).join(' ');
+    if (emoji) {
+      const pic = document.createElement('div');
+      pic.className = 'tr-pic';
+      pic.textContent = emoji;
+      st.board.appendChild(pic);
+    }
+    if (word && lang !== 'pt') extra = ` ${L} is for ${word}!`;
+  }
+
+  showCelebration();
+  Audio_.correct();
+  earnStar();
+  setTimeout(() => {
+    if (trState !== st) return;
+    Audio_.speak(t('trDone').replace('%s', trName(st.pool, st.fig)) + extra);
+  }, 450);
+  setTimeout(() => {
+    if (trState !== st || currentGame !== 'trace') return;
+    Audio_.celebration();
+    if (stars < MAX_STARS) {
+      setTimeout(() => {
+        if (trState !== st || currentGame !== 'trace') return;
+        inputLocked = false;
+        nextRound();
+      }, 1700);
+    }
+  }, 700);
+}
+
+/** Wipes the ink and starts this figure over from the first stroke. */
+function trStartOver() {
+  const st = trState;
+  if (!st || st.done) return;
+  Audio_.tap();
+  trStopDemo();
+  if (st.pointerId !== null) trLift();
+  st.si = 0;
+  st.prog = 0;
+  st.noteAt = 0;
+  st.inkSegs = [];
+  [st.inkCv, st.strayCv].forEach(cv => cv.getContext('2d').clearRect(0, 0, 100, 100));
+  trDrawGuide();
+  trDrawTop();
+}
+
+/** Stops a running "show me" demo. */
+function trStopDemo() {
+  const st = trState;
+  if (!st || !st.demo) return;
+  cancelAnimationFrame(st.demo.raf);
+  st.demo = null;
+  const g = st.top.querySelector('.tr-demo');
+  if (g) g.innerHTML = '';
+}
+
+/**
+ * "Show me": a ghost hand traces the rest of the figure (from the current
+ * frontier) slowly, leaving a dotted trail, so the child sees where to go
+ * and which way. Purely a demo — it never counts as tracing.
+ */
+function trShowMe() {
+  const st = trState;
+  if (!st || st.done) return;
+  trStopDemo();
+  Audio_.speak(t('trWatch'));
+  // Build the demo route: the rest of the current stroke, then each later one
+  const legs = [];
+  for (let i = st.si; i < st.strokes.length; i++) {
+    const s = st.strokes[i];
+    legs.push(s.pts.slice(i === st.si ? Math.min(st.prog, s.len) : 0));
+  }
+  const SPEED = 38;   // board units per second
+  const PAUSE = 0.45; // seconds between strokes
+  const times = legs.map(l => Math.max(0.35, (l.length - 1) / SPEED));
+  const g = st.top.querySelector('.tr-demo');
+  g.innerHTML = '';
+  const trails = legs.map(() => {
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('class', 'tr-demo-trail');
+    g.appendChild(p);
+    return p;
+  });
+  const hand = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+  hand.setAttribute('class', 'tr-demo-hand');
+  hand.textContent = '👆';
+  g.appendChild(hand);
+  st.demo = { raf: 0, t0: performance.now() };
+  const demo = st.demo;
+  const frame = now => {
+    if (trState !== st || st.demo !== demo) return;
+    let tt = (now - demo.t0) / 1000;
+    let li = 0;
+    while (li < legs.length && tt > times[li] + PAUSE) { tt -= times[li] + PAUSE; li++; }
+    if (li >= legs.length) {
+      hand.setAttribute('opacity', '0');
+      setTimeout(() => { if (trState === st && st.demo === demo) trStopDemo(); }, 900);
+      return;
+    }
+    const leg = legs[li];
+    const upto = Math.min(leg.length - 1, Math.floor(Math.min(1, tt / times[li]) * (leg.length - 1)));
+    trails[li].setAttribute('d', trD(leg.slice(0, upto + 1)));
+    const p = leg[upto];
+    hand.setAttribute('transform', `translate(${p[0].toFixed(1)} ${p[1].toFixed(1)})`);
+    demo.raf = requestAnimationFrame(frame);
+  };
+  demo.raf = requestAnimationFrame(frame);
+}
+
+/** Keypress in Trace: Space repeats the prompt, H shows how, Backspace starts over. */
+function handleTraceKey(key) {
+  if (key === ' ') trSayPrompt();
+  else if (key === 'h') trShowMe();
+  else if (key === 'backspace' || key === 'delete') trStartOver();
+}
+
+// ============================================
 // SCHOOL DAY — get ready for school (key D)
 // ============================================
 // Four levels, all choice-based (keys 1-4 or tap):
