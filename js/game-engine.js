@@ -114,6 +114,10 @@ function mulberry32(seed) {
  * @type {Object<string, Array<{name: string, ptName: string, desc: string, ptDesc: string, emoji: string}>>}
  */
 const GAME_LEVELS = {
+    animals: [
+        { name: 'Who Says?', ptName: 'Quem Faz?', desc: 'Hear a sound, pick the animal', ptDesc: 'Ouça o som, escolha o bicho', emoji: '🔊' },
+        { name: 'Animal Farm', ptName: 'Fazenda dos Bichos', desc: 'Touch the animal that makes the sound!', ptDesc: 'Toque no bicho que faz o som!', emoji: '🐮' },
+    ],
     count: [
         { name: 'Count Things', ptName: 'Contar', desc: 'Count 1-10', ptDesc: 'Conte 1-10', emoji: '🔢' },
         { name: 'Moving Mix', ptName: 'Mistura', desc: 'Count one kind!', ptDesc: 'Conte um tipo!', emoji: '🦋' },
@@ -540,8 +544,10 @@ function describeRound() {
     if (currentGame === 'wordsearch' && typeof wsState !== 'undefined' && wsState) {
         return { label: wsState.target.word, emoji: wsState.target.emoji };
     }
-    if (currentGame === 'farm' && typeof farmState !== 'undefined' && farmState) {
+    if (typeof farmState !== 'undefined' && farmState && farmState.game === currentGame) {
         const a = farmState.animals[farmState.targetIdx];
+        // Animal Farm level: the sound is the question (the emoji would give it away)
+        if (farmState.mode === 'sound') return { label: `${t('whoSays')} "${farmSound(a.kind)}"?`, emoji: '🔊' };
         return { label: farmName(a.kind, a.color).phrase, emoji: a.kind.emoji };
     }
     if (currentGame === 'balloons' && typeof balloonState !== 'undefined' && balloonState) {
@@ -877,8 +883,9 @@ document.addEventListener('keydown', (e) => {
         return;
     }
 
-    // Farm mode: number keys pick an animal, Space repeats the prompt
-    if (currentGame === 'farm') {
+    // Farm mode (and the Animals game's Animal Farm level): number keys pick
+    // an animal, Space repeats the prompt
+    if (currentGame === 'farm' || (currentGame === 'animals' && typeof farmState !== 'undefined' && farmState)) {
         if (/^[1-9 ]$/.test(key)) {
             e.preventDefault();
             handleFarmKey(key);

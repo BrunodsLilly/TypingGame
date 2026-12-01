@@ -67,7 +67,7 @@ All scripts share the global scope (no modules, no bundler). The load order matt
 - Fix the Word mode uses `handleFixWordKeyPress(key)` for free letter typing
 - Memory mode uses `handleMemoryKeyPress(key)` for card flipping
 - Word Search mode uses `handleWordSearchKey(key)` for row/column picking
-- Old MacDonald mode uses `handleFarmKey(key)` for number keys and `farmPointer(e)` for touches on the moving animals
+- Old MacDonald mode (and the Animals game's Animal Farm level) uses `handleFarmKey(key)` for number keys and `farmPointer(e)` for touches on the moving animals
 - Balloon Pop mode uses `handleBalloonKey(key)` for number keys and `balloonPointer(e)` for touches on the rising balloons
 - Puzzles mode uses `pzPick(idx)` (tray buttons via the shared `activeKeyMap`; Space repeats the prompt)
 - Piano mode is touch-only: pointer events on the keyboard go to `pnPress()` → `pnJudge()`; the master keydown handler ignores every key but Escape
@@ -77,7 +77,7 @@ All scripts share the global scope (no modules, no bundler). The load order matt
 2. **Shapes** — Find the named shape (SVG)
 3. **Count** — Count emoji items and press the number
 4. **Letters/ABCs** — See a picture (e.g. a kite), guess what letter it starts with, and press that key
-5. **Animals** — Match animal to its sound
+5. **Animals** — Match animal to its sound (2 levels): Who Says? (classic 4-choice quiz) and Animal Farm, which reuses Old MacDonald's farm engine (`farmStartRound` with `mode: 'sound'`): the cartoon farm animals in natural coats (`FARM_NATURAL_HEX`) wander the farm and the child touches the one that makes the sound ("Who says moo?") or presses its number — 3 animals, 4 faster ones at 3+ stars. A wrong animal pops a speech bubble with its own sound and says it ("That's the pig! It says oink oink."). `farmState.game`/`mode` tell the two games apart; each keeps its own best score (`FARM_BEST_KEYS`)
 6. **Math** — Addition problems with visual emoji groups
 7. **Words** — Pick a word from 3 choices (keys 1/2/3), then spell it letter-by-letter
 8. **Patterns** — Complete the repeating pattern sequence
@@ -98,7 +98,7 @@ J. **Puzzles** — Jigsaw picture puzzles where **one puzzle is the whole game**
 
 🎹. **Piano** (touch-only, no home key — its card shows a 👆 badge; built for iPad) — A big rainbow piano (C4–C5, each white key its own color with its note name, C D E… or Dó Ré Mi… in PT, plus the five black keys) docked at the bottom of the screen (`.pn-dock`, fixed; the sound/language corner buttons are hidden via `body.piano-on`). Several fingers can play at once, and outside song play a finger can slide along the keys. Synth voices come from `Audio_.note(freq, instrument)` — 🎹 piano / 🔔 bells / 🤖 robot, chosen on the song picker or in free play and saved as `pianoInstrument`. `PN_SONGS` holds 11 public-domain songs with lyrics (Hot Cross Buns, Mary Had a Little Lamb, Twinkle, ABC Song, Old MacDonald, London Bridge, Row Your Boat, Jingle Bells, Wheels on the Bus, Itsy Bitsy Spider, Happy Birthday "dear Lu-a"), written as compact note tokens (`'C C G G A A G2'`, `c` = high C, `A#` = B♭) plus a lyric line with one syllable per note. 4 levels: Follow the Lights (the next key glows with a bouncing ⭐), Color Notes (the next note is a colored bubble on the "note road"; find the key of that color — black-key notes still glow), Copy Me (a 🦜 parrot plays up to 4 notes, the child plays them back; a miss replays them), and Free Play (no stars; a song box plays any song karaoke-style with the keys lighting up). In levels 1-3 **one song is the whole game**, like Puzzles: stars fill as the song goes, a wrong key still sounds but counts as one `resetStreak()`, and finishing plays the whole song back at tempo before the grand finale. Mistakes are keyed on the song (`describeRound().word` = song id), so Progress lists the song once and a replay jumps straight into it via `pnStartSong()` (in `nextRound()`). `goHome()` calls `pnEndSession()`, which clears every pending timer
 
-**Progressive Difficulty**: Colors (advanced colors at 3+), Count, Math, Patterns, Words, More & Less, Take Away, Fix the Word, Word Search (longer words, trickier filler letters), and Old MacDonald (faster animals, look-alike colors), and Balloon Pop (faster balloons, more and look-alike colors) get harder at 3+ stars. Puzzles gets harder by level only (more pieces, fainter guide), since one puzzle is a whole game.
+**Progressive Difficulty**: Colors (advanced colors at 3+), Count, Math, Patterns, Words, More & Less, Take Away, Fix the Word, Word Search (longer words, trickier filler letters), Old MacDonald (faster animals, look-alike colors), Animals' Animal Farm level (4 faster animals), and Balloon Pop (faster balloons, more and look-alike colors) get harder at 3+ stars. Puzzles gets harder by level only (more pieces, fainter guide), since one puzzle is a whole game.
 
 **No Answer Giveaways**: Choice-based games do NOT highlight the correct answer or auto-hint. The child is expected to be supervised by an adult who provides contextual help when needed. Voice prompts ask the question without revealing which key to press.
 
