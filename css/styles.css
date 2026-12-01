@@ -189,9 +189,11 @@ body {
     0%, 100% { transform: rotate(-4deg) scale(1); filter: drop-shadow(0 0 0 rgba(255, 215, 0, 0)); }
     50% { transform: rotate(4deg) scale(1.08); filter: drop-shadow(0 0 8px rgba(255, 215, 0, 0.85)); }
 }
+.game-card.ducks { border-color: #22b8cf;          } .game-card.ducks::before { background: #22b8cf; }
 .game-card.bus { border-color: #f39c12;            } .game-card.bus::before { background: #f39c12; }
 .game-card.feed { border-color: #20bf6b;           } .game-card.feed::before { background: #20bf6b; }
 .game-card.goodnight { border-color: #3c40c6;      } .game-card.goodnight::before { background: #3c40c6; }
+.game-card.teeth { border-color: #3ae0c8;          } .game-card.teeth::before { background: #3ae0c8; }
 .game-card.pigs { border-color: #ff8fab;           } .game-card.pigs::before { background: #ff8fab; }
 
 /* ===== Keycap badges ===== */

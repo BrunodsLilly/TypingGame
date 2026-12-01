@@ -282,6 +282,7 @@ function goHome() {
     if (typeof farmEndSession === 'function') farmEndSession();
     if (typeof balloonEndSession === 'function') balloonEndSession();
     if (typeof pzEndSession === 'function') pzEndSession();
+    if (typeof ducksEndSession === 'function') ducksEndSession();
     if (typeof busEndSession === 'function') busEndSession();
     if (typeof feedEndSession === 'function') feedEndSession();
     if (typeof goodnightEndSession === 'function') goodnightEndSession();
@@ -291,6 +292,7 @@ function goHome() {
     if (typeof wiEndSession === 'function') wiEndSession();
     if (typeof scEndSession === 'function') scEndSession();
     if (typeof xmasEndSession === 'function') xmasEndSession();
+    if (typeof teethEndSession === 'function') teethEndSession();
     Audio_.stopMusic();
     updateHomeLevelBadges();
     startHomeTips();
@@ -314,7 +316,7 @@ function toggleLang() {
         // …and so does a figure being traced
         else if (currentGame === 'trace' && typeof trRelabel === 'function') trRelabel();
         else if (currentGame === 'xmas' && typeof xmasRelabel === 'function') xmasRelabel();
-        // The self-contained games may re-label in place too (busRelabel, feedRelabel, goodnightRelabel, pigsRelabel)
+        // The self-contained games may re-label in place too (ducksRelabel, busRelabel, feedRelabel, goodnightRelabel, pigsRelabel)
         else if (typeof window[currentGame + 'Relabel'] === 'function') window[currentGame + 'Relabel']();
         else nextRound();
     }
@@ -419,7 +421,8 @@ const GAME_TINTS = {
     whereis: '#ff7f50',
     school: '#f59f00',
     xmas: '#d62828', piano: '#f368e0',
-    bus: '#f39c12', feed: '#20bf6b', goodnight: '#3c40c6',
+    ducks: '#22b8cf', bus: '#f39c12', feed: '#20bf6b', goodnight: '#3c40c6',
+    teeth: '#3ae0c8',
     pigs: '#ff8fab',
 };
 
@@ -623,6 +626,9 @@ function describeRound() {
     if (currentGame === 'puzzle' && typeof pzState !== 'undefined' && pzState) {
         return { label: lang === 'pt' ? pzState.def.pt : pzState.def.name, emoji: pzState.def.emoji };
     }
+    if (currentGame === 'ducks' && typeof duckState !== 'undefined' && duckState) {
+        return duckState.level === 2 ? { label: t('duckWhere'), emoji: '🙈' } : { label: t('gameNames').ducks, emoji: '🦆' };
+    }
     if (currentGame === 'bus' && typeof busState !== 'undefined' && busState) {
         const part = busState.level === 1 ? busState.parts[busTarget()] : null;
         return part ? { label: busTxt(part).where, emoji: part.emoji || '🚌' } : { label: t('gameNames').bus, emoji: '🚌' };
@@ -645,6 +651,9 @@ function describeRound() {
     }
     if (currentGame === 'school' && typeof schoolState !== 'undefined' && schoolState) {
         return { label: schoolState.desc.label.slice(0, 60), emoji: schoolState.desc.emoji };
+    }
+    if (currentGame === 'teeth' && typeof teethState !== 'undefined' && teethState) {
+        return { label: teethState.desc.label.slice(0, 60), emoji: teethState.desc.emoji };
     }
     // Some modes (e.g. Math) leave the prompt empty and put the question in
     // the extra area — the key hint bar always describes the round, so fall
@@ -849,9 +858,11 @@ function dispatchRound() {
         case 'whereis':   whereisRound();   break;
         case 'school':    schoolRound();    break;
         case 'xmas':      xmasRound();      break;
+        case 'ducks':     ducksRound();     break;
         case 'bus':       busRound();       break;
         case 'feed':      feedRound();      break;
         case 'goodnight': goodnightRound(); break;
+        case 'teeth':     teethRound();     break;
         case 'pigs':      pigsRound();      break;
     }
 }
@@ -872,7 +883,7 @@ document.addEventListener('keydown', (e) => {
             openProgressScreen();
             return;
         }
-        const gameMap = { '1': 'colors', '2': 'shapes', '3': 'count', '4': 'letters', '5': 'animals', '6': 'math', '7': 'words', '8': 'patterns', '9': 'rhymes', '0': 'memory', 'e': 'opposites', 'r': 'reading', 'g': 'geometry', 'k': 'korean', 'n': 'numberfun', 't': 'takeaway', 'f': 'fixword', 'p': 'portuguese', 'w': 'wordsearch', 'm': 'farm', 'b': 'balloons', 'j': 'puzzle', 'd': 'school', 'c': 'xmas', 'i': 'whereis', 'a': 'trace', 'u': 'bus', 'y': 'feed', 'z': 'goodnight', 'h': 'pigs' };
+        const gameMap = { '1': 'colors', '2': 'shapes', '3': 'count', '4': 'letters', '5': 'animals', '6': 'math', '7': 'words', '8': 'patterns', '9': 'rhymes', '0': 'memory', 'e': 'opposites', 'r': 'reading', 'g': 'geometry', 'k': 'korean', 'n': 'numberfun', 't': 'takeaway', 'f': 'fixword', 'p': 'portuguese', 'w': 'wordsearch', 'm': 'farm', 'b': 'balloons', 'j': 'puzzle', 'd': 'school', 'c': 'xmas', 'i': 'whereis', 'a': 'trace', 'u': 'bus', 'y': 'feed', 'z': 'goodnight', 'o': 'teeth', 'q': 'ducks', 'h': 'pigs' };
         if (gameMap[key]) {
             // Visual feedback on the card
             const card = document.querySelector(`.game-card[data-key="${key}"]`);
@@ -996,13 +1007,14 @@ document.addEventListener('keydown', (e) => {
         return;
     }
 
-    // Toddler games (Wheels on the Bus, Feed the Animals, Goodnight Farm) and
-    // Three Little Pigs: every key does something, so keyboard mashing is
+    // Toddler games (Sora's Ducks, Wheels on the Bus, Feed the Animals, Goodnight Farm)
+    // and Three Little Pigs: every key does something, so keyboard mashing is
     // always rewarded
-    if (currentGame === 'bus' || currentGame === 'feed' || currentGame === 'goodnight' || currentGame === 'pigs') {
+    if (currentGame === 'ducks' || currentGame === 'bus' || currentGame === 'feed' || currentGame === 'goodnight' || currentGame === 'pigs') {
         if (key === ' ') e.preventDefault();
         if (e.repeat) return;
-        if (currentGame === 'bus') handleBusKey(key);
+        if (currentGame === 'ducks') handleDucksKey(key);
+        else if (currentGame === 'bus') handleBusKey(key);
         else if (currentGame === 'feed') handleFeedKey(key);
         else if (currentGame === 'pigs') handlePigsKey(key);
         else handleGoodnightKey(key);
@@ -1050,6 +1062,14 @@ document.addEventListener('keydown', (e) => {
     if (currentGame === 'school' && key === ' ') {
         e.preventDefault();
         if (typeof scSayPrompt === 'function') scSayPrompt();
+        return;
+    }
+
+    // Brush Your Teeth: Space repeats the question and, on the Brush Away
+    // level, number keys pick a tooth (the choice levels' number keys go
+    // through activeKeyMap below)
+    if (currentGame === 'teeth' && typeof handleTeethKey === 'function' && handleTeethKey(key)) {
+        e.preventDefault();
         return;
     }
 
