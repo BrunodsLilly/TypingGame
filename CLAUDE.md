@@ -20,12 +20,13 @@ There are no tests, linter, or CI pipeline.
 
 ```
 TypingGame/
-  index.html            HTML shell — links CSS and 12 JS files
+  index.html            HTML shell — links CSS and 13 JS files
   css/
     styles.css          Shared CSS: variables, animations, responsive breakpoints, most games
     bus.css             Wheels on the Bus styles
     feed.css            Feed the Animals styles
     goodnight.css       Goodnight Farm styles
+    teeth.css           Brush Your Teeth styles
   js/
     audio.js            Audio_ IIFE (Web Audio API tones, melody, noise pop + SpeechSynthesis) + sound button
     celebration.js      Celebration overlay, CHEERS data, particle burst, grand finale
@@ -38,6 +39,7 @@ TypingGame/
     bus.js              Wheels on the Bus (toddler game) — self-contained: data, i18n strings, levels, round
     feed.js             Feed the Animals (toddler game) — self-contained
     goodnight.js        Goodnight Farm (toddler game) — self-contained
+    teeth.js            Brush Your Teeth (key O) — self-contained: Cavity Monster art, data, i18n strings, 4 levels
     progress.js         Progress IIFE (localStorage stats + mistake log) + Progress screen
   CLAUDE.md             This file
 ```
@@ -56,18 +58,19 @@ TypingGame/
 <script src="js/bus.js"></script>            <!-- toddler games: need everything above (reuse FARM_* art) -->
 <script src="js/feed.js"></script>
 <script src="js/goodnight.js"></script>
+<script src="js/teeth.js"></script>           <!-- needs everything above (farmShade, bilingualLabel, …) -->
 <script src="js/progress.js"></script>       <!-- needs everything above; engine calls it via typeof guards -->
 ```
 
 All scripts share the global scope (no modules, no bundler). The load order matters because later scripts reference globals defined by earlier ones.
 
-The three toddler games live in their own files and register themselves into shared structures at load time: `Object.assign(I18N.en/pt, {...})` for their strings, `GAME_LEVELS.<game> = [...]` for levels (then `updateHomeLevelBadges()`). Every global they define carries the game's prefix (`bus*`/`BUS_*`, `feed*`/`FEED_*`, `gn*`/`goodnight*`/`GN_*`).
+The three toddler games live in their own files and register themselves into shared structures at load time: `Object.assign(I18N.en/pt, {...})` for their strings, `GAME_LEVELS.<game> = [...]` for levels (then `updateHomeLevelBadges()`). Every global they define carries the game's prefix (`bus*`/`BUS_*`, `feed*`/`FEED_*`, `gn*`/`goodnight*`/`GN_*`). Brush Your Teeth (`js/teeth.js`, `teeth*`/`TEETH_*`) is self-contained the same way.
 
 ## Architecture
 
 ### Key Architectural Patterns
 
-**Screen Navigation**: Three `<div class="screen">` elements (`#home`, `#game`, `#progress`) toggled via `.active` class. The `#game` screen is shared across all 30 modes — its content is rebuilt each round.
+**Screen Navigation**: Three `<div class="screen">` elements (`#home`, `#game`, `#progress`) toggled via `.active` class. The `#game` screen is shared across all 31 modes — its content is rebuilt each round.
 
 **Keyboard-First Input**: All interaction is keyboard-driven. Each game mode populates `activeKeyMap` (a dict mapping key strings to choice indices) and sets `correctKey`. The master `keydown` listener in `game-engine.js` dispatches through this map.
 
@@ -88,9 +91,10 @@ The three toddler games live in their own files and register themselves into sha
 - Where Is It? picture levels use `handleWhereisKey(key)` for number keys and `wiPointer(e)` for touches on the picture (its riddle level uses the shared `handleAnswer`)
 - School Day mode uses `scPick(idx)` (choice buttons via the shared `activeKeyMap`; Space repeats the prompt via `scSayPrompt()`)
 - Christmas mode uses `handleXmasKey(key)`: number keys pick from the tray (or, in Santa's Sleigh, the house with that number), Space repeats the question
+- Brush Your Teeth uses `handleTeethKey(key)`: Space repeats the question and, on its Brush Away level, keys 1-8 pick a tooth (`teethBrushTooth(idx)`; touches go through `teethPointer(e)`). Its three choice levels use `teethPick(idx)` (choice buttons via the shared `activeKeyMap`)
 - The toddler games (Wheels on the Bus, Feed the Animals, Goodnight Farm) receive EVERY key except Escape via `handleBusKey(key)` / `handleFeedKey(key)` / `handleGoodnightKey(key)`, so keyboard mashing always does something; number keys pick a specific target. `goHome()` calls `busEndSession()` / `feedEndSession()` / `goodnightEndSession()` and `Audio_.stopMusic()`. On a language switch the engine calls `<game>Relabel()` if defined (e.g. `busRelabel`) instead of restarting the round
 
-**30 Game Modes** (keys 1-9, 0, E, R, G, K, N, T, F, P, W, M, B, J, C, D, I, A, U, Y, Z, plus the touch-only Piano):
+**31 Game Modes** (keys 1-9, 0, E, R, G, K, N, T, F, P, W, M, B, J, C, D, I, A, U, Y, Z, O, plus the touch-only Piano):
 1. **Colors** — Find the named color swatch
 2. **Shapes** — Find the named shape (SVG)
 3. **Count** — Count emoji items and press the number
@@ -124,7 +128,9 @@ A. **Trace** — Trace a figure with Apple Pencil (or a finger or mouse) on a ch
 I. **Where Is It?** (PT: *Cadê?*) — Learn body parts, clothes and things in the room (5 levels). Levels 1-4 show a big hand-drawn SVG picture — My Face (hair, eyes, ears, nose, mouth; + eyebrows, cheeks, chin, neck), My Body (a whole kid: head, arms, hands, tummy, legs, feet; + neck, shoulders, elbows, fingers, knees, toes), Get Dressed (the kid in a random outfit, one item per slot: hat/cap/winter hat, glasses/sunglasses, scarf, shirt/dress/sweater/coat, mittens, pants/shorts/skirt, shoes/socks/boots), My Room (a bedroom with bed, pillow, teddy bear, lamp, table, window, curtains, door, clock, picture, books, plant, rug, ball, toy box, chair). Four things get numbered callouts (dashed leader lines on the kid pictures, badges beside the thing in the room). "Where is the nose?" / "Cadê o nariz?" — touch the thing itself or its badge, or press 1-4 (Space repeats). A wrong touch names what was touched ("That's the ear! Where is the nose?"); a right one glows, sparkles, and gives the child something to do for real ("Touch your nose! Beep!", "Clap your hands!") or a fact ("We sleep in the bed."). Easy words before 3 stars, all words after. Kid look (skin tone, hair color/style), outfit and colors are seeded, so replays are identical. Only `.wi-part` groups are hit-testable (`elementFromPoint`, topmost wins), with invisible enlarged hit shapes for small parts. Level 5, What Is It For?, is riddles with 4 emoji choices ("What do we see with?" → 👀); each riddle's `avoid` list keeps other fair answers out of the wrong choices. Data: `WI_FACE_PARTS`, `WI_BODY_PARTS`, `WI_CLOTHES` (+ `WI_SLOT_SPOTS`), `WI_ROOM_THINGS`, `WI_THINGS`, `WI_RIDDLES`; each item carries PT gender/plural (`g`, `ptPl`; EN `pl`) for "Cadê o/a/os/as…", "Essa é a…", etc.
 
 D. **School Day** — Get ready for school with a hand-drawn cartoon kid (inline SVG, `scKidSVG(wardrobe)`; every wearable is a layer, and items without a good emoji — raincoat, rain boots, winter hat — get choice icons cropped from the kid drawing via `scItemVisual`). 4 levels, 3 choices (4 at 3+ stars): **Get Dressed** (the kid starts in pajamas; "Put on your shirt!" — shirt → pants → socks → shoes → backpack, one item per star, so the outfit is derived from `stars` and replays exactly), **Morning Steps** (`SC_ROUTINE`: wake up → potty → brush teeth → get dressed → breakfast → shoes → backpack → bus → school; "What comes next?" with the last 2 steps shown, 1 at 3+ stars; distractors are always 3+ steps away so household order differences never make a wrong answer right; wrong picks explain "We already did that!" / "Not yet!"), **Pack Your Bag** ("What goes in your backpack?" — school things vs. silly too-big things like a bathtub or an elephant, which bonk off the bag; packed items peek out of the backpack (`scPacked`, display-only); at 3+ stars it sometimes flips to "What stays home?"), **Weather Ready** (sunny/rainy/snowy animated scene; pick what you need; a wrong pick is tried on for a moment — shorts in the snow — with a 🥶/🥵/💦 reaction). `goHome()` calls `scEndSession()`
-**Progressive Difficulty**: Colors (advanced colors at 3+), Count, Math, Patterns, Words, More & Less, Take Away, Fix the Word, Word Search (longer words, trickier filler letters), Old MacDonald (faster animals, look-alike colors), Animals' Animal Farm level (4 faster animals), Balloon Pop (faster balloons, more and look-alike colors), School Day (4 choices, fewer routine clues, "What stays home?"), every Christmas level, Where Is It? (more and trickier words), and Trace (a narrower road) get harder at 3+ stars. Puzzles gets harder by level only (more pieces, fainter guide), since one puzzle is a whole game.
+O. **Brush Your Teeth** — Why we brush, taught through cause and effect with the **Cavity Monster** (PT: *Monstrinho da Cárie*): a round, fuzzy, googly-eyed purple fellow (`teethMonsterSVG()`) who is goofy, never scary — he loves sugar, toothpaste bubbles tickle him ("That tickles!"), and when the teeth are clean he floats away in a bubble waving "Bye bye!". The one idea behind every level: sugar left on teeth invites the monster, brushing sends him away. 4 levels (`js/teeth.js`): **Brush Away!** (a big smiling face with eight numbered teeth, `teethMouthHTML()`; some are sticky with candy goo — tap a sticky tooth or press 1-8 to scrub it clean with a brush and bubbles; the monster sits on a sticky tooth and hops to another whenever his is brushed, until none are left; a tally fills, one star per clean mouth; tapping a clean tooth gleams and says "That tooth is already clean!" = one `resetStreak()`; 3 sticky teeth, 4-5 with smaller sneaky spots at 3+ stars), **Snack Time** ("Which one keeps teeth strong?" — one of `TEETH_GOOD` among `TEETH_SUGARY`, 2 choices, 3 at 3+ stars, where the question sometimes flips to "Which one does the Cavity Monster love?"; a sugary pick is acted out: the tooth hero gets sticky and worried and the monster comes over, "Yum! Sugar!"), **Brushing Steps** (**one routine is the whole game**, like School Day's Get Dressed: toothbrush → a pea of toothpaste → brush every tooth → spit and rinse → big clean smile, one step per star, so the scene is derived from `stars` and replays exactly; the mouth starts sticky with the monster in a party hat and ends sparkling; distractors are other steps — "We already did that!" / "Not yet!" — and one silly option from `TEETH_SILLY`; 3 choices, 4 at 3+ stars), **You Decide!** (`TEETH_STORIES`: sticky teeth after a lollipop, bedtime, after breakfast, thirsty after brushing, how much toothpaste, how to brush, a tooth with an ouch → the dentist; 2 choices, 3 at 3+ stars). In the choice levels a wrong pick is never just a buzzer: `teethPlayFx()` acts out the consequence on the stage (`sugar`: the tooth gets sticky and the monster cuddles up; `party`: he brings friends in party hats; `stay`; `foam`: way too much toothpaste floods the stage with bubbles; `peek`: a sloppy brush and he hides behind the tooth, "You missed me!"; `silly`: a clown can't fix a tooth), one sentence explains why, then `st.reset()` puts the scene back so the child decides again (one `resetStreak()` per pick; input is ignored while the consequence plays, `st.busy`). Good endings are acted out too (`clean`, `splash`, `heal`, `strong`), and `teethWin()` waits for the explanation to finish before the next round or the grand finale. No buzzer anywhere (`teethUhOh()` is two soft notes). Tapping the monster makes him giggle. Snacks and stories don't repeat back to back (`teethFreshSeed()` moves to a nearby seed and writes it to `currentRoundMeta.seed`, except on replays). Sweets are never called "bad" — the message is "after a treat, we brush". No `teethRelabel`: a language switch rebuilds the round. `goHome()` calls `teethEndSession()`
+
+**Progressive Difficulty**: Colors (advanced colors at 3+), Count, Math, Patterns, Words, More & Less, Take Away, Fix the Word, Word Search (longer words, trickier filler letters), Old MacDonald (faster animals, look-alike colors), Animals' Animal Farm level (4 faster animals), Balloon Pop (faster balloons, more and look-alike colors), School Day (4 choices, fewer routine clues, "What stays home?"), every Christmas level, Where Is It? (more and trickier words), Trace (a narrower road), and Brush Your Teeth (more and sneakier sticky teeth, 3-4 choices, flipped snack questions) get harder at 3+ stars. Puzzles gets harder by level only (more pieces, fainter guide), since one puzzle is a whole game.
 
 **Toddler Games** (Wheels on the Bus, Feed the Animals, Goodnight Farm): designed for ~18-month-olds — pure cause and effect, every tap and every key does something, huge targets, slow speech (rate ~0.7-0.75), no buzzer, and rapid taps never cut off speech in progress (they get a small wiggle instead). Their level 1 is always free play with no wrong answers.
 

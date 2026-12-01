@@ -290,6 +290,7 @@ function goHome() {
     if (typeof wiEndSession === 'function') wiEndSession();
     if (typeof scEndSession === 'function') scEndSession();
     if (typeof xmasEndSession === 'function') xmasEndSession();
+    if (typeof teethEndSession === 'function') teethEndSession();
     Audio_.stopMusic();
     updateHomeLevelBadges();
     startHomeTips();
@@ -419,6 +420,7 @@ const GAME_TINTS = {
     school: '#f59f00',
     xmas: '#d62828', piano: '#f368e0',
     bus: '#f39c12', feed: '#20bf6b', goodnight: '#3c40c6',
+    teeth: '#3ae0c8',
 };
 
 function startGame(game) {
@@ -641,6 +643,9 @@ function describeRound() {
     if (currentGame === 'school' && typeof schoolState !== 'undefined' && schoolState) {
         return { label: schoolState.desc.label.slice(0, 60), emoji: schoolState.desc.emoji };
     }
+    if (currentGame === 'teeth' && typeof teethState !== 'undefined' && teethState) {
+        return { label: teethState.desc.label.slice(0, 60), emoji: teethState.desc.emoji };
+    }
     // Some modes (e.g. Math) leave the prompt empty and put the question in
     // the extra area — the key hint bar always describes the round, so fall
     // back to it.
@@ -847,6 +852,7 @@ function dispatchRound() {
         case 'bus':       busRound();       break;
         case 'feed':      feedRound();      break;
         case 'goodnight': goodnightRound(); break;
+        case 'teeth':     teethRound();     break;
     }
 }
 
@@ -866,7 +872,7 @@ document.addEventListener('keydown', (e) => {
             openProgressScreen();
             return;
         }
-        const gameMap = { '1': 'colors', '2': 'shapes', '3': 'count', '4': 'letters', '5': 'animals', '6': 'math', '7': 'words', '8': 'patterns', '9': 'rhymes', '0': 'memory', 'e': 'opposites', 'r': 'reading', 'g': 'geometry', 'k': 'korean', 'n': 'numberfun', 't': 'takeaway', 'f': 'fixword', 'p': 'portuguese', 'w': 'wordsearch', 'm': 'farm', 'b': 'balloons', 'j': 'puzzle', 'd': 'school', 'c': 'xmas', 'i': 'whereis', 'a': 'trace', 'u': 'bus', 'y': 'feed', 'z': 'goodnight' };
+        const gameMap = { '1': 'colors', '2': 'shapes', '3': 'count', '4': 'letters', '5': 'animals', '6': 'math', '7': 'words', '8': 'patterns', '9': 'rhymes', '0': 'memory', 'e': 'opposites', 'r': 'reading', 'g': 'geometry', 'k': 'korean', 'n': 'numberfun', 't': 'takeaway', 'f': 'fixword', 'p': 'portuguese', 'w': 'wordsearch', 'm': 'farm', 'b': 'balloons', 'j': 'puzzle', 'd': 'school', 'c': 'xmas', 'i': 'whereis', 'a': 'trace', 'u': 'bus', 'y': 'feed', 'z': 'goodnight', 'o': 'teeth' };
         if (gameMap[key]) {
             // Visual feedback on the card
             const card = document.querySelector(`.game-card[data-key="${key}"]`);
@@ -1042,6 +1048,14 @@ document.addEventListener('keydown', (e) => {
     if (currentGame === 'school' && key === ' ') {
         e.preventDefault();
         if (typeof scSayPrompt === 'function') scSayPrompt();
+        return;
+    }
+
+    // Brush Your Teeth: Space repeats the question and, on the Brush Away
+    // level, number keys pick a tooth (the choice levels' number keys go
+    // through activeKeyMap below)
+    if (currentGame === 'teeth' && typeof handleTeethKey === 'function' && handleTeethKey(key)) {
+        e.preventDefault();
         return;
     }
 

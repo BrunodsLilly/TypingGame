@@ -1,0 +1,748 @@
+/* ===== Brush Your Teeth ===== */
+/* Two kinds of scene share .teeth-field: a big smiling face with an open
+   mouth (Brush Away, Brushing Steps) and a "stage" with the tooth hero and
+   the Cavity Monster (Snack Time, You Decide!). Inner sizes use container
+   units so everything scales from phones to iPad to laptop. */
+
+.teeth-hl { background: #3ae0c8; color: #0b3b36; }
+.teeth-hl.mon { background: #a55eea; color: #fff; }
+.teeth-story-emoji { font-size: 1.25em; vertical-align: -0.1em; }
+.teeth-say {
+    background: rgba(255,255,255,0.12);
+    border: 2px solid rgba(255,255,255,0.25);
+    border-radius: 50%;
+    width: 1.8em;
+    height: 1.8em;
+    font-size: 0.8em;
+    cursor: pointer;
+    vertical-align: middle;
+    margin-left: 4px;
+}
+.teeth-say::before { content: '🔊'; }
+.teeth-say:active { transform: scale(0.9); }
+
+.teeth-field {
+    position: relative;
+    width: min(960px, calc(100vw - 40px));
+    height: clamp(280px, calc(100dvh - 215px), 640px);
+    border-radius: 24px;
+    overflow: hidden;
+    border: 4px solid #2bb5a3;
+    box-shadow: 0 8px 30px rgba(0,0,0,0.4);
+    container-type: size;
+    touch-action: none;
+}
+/* On narrow portrait screens the face stays roughly square, so teeth stay wide */
+.teeth-big { height: min(clamp(280px, calc(100dvh - 215px), 640px), calc((100vw - 40px) * 0.95)); }
+/* The choice levels leave room for a row of buttons underneath */
+.teeth-show, .teeth-stage {
+    width: min(620px, calc(100vw - 24px));
+    height: clamp(170px, calc(100dvh - 385px), 400px);
+    margin: 0 auto 12px;
+}
+.teeth-show { height: clamp(160px, calc(100dvh - 440px), 380px); }
+
+/* Drawn icons (toothbrush, toothpaste, cup…) used like emoji */
+.teeth-ico { display: block; width: 1.5em; height: 1em; margin: 0 auto; overflow: visible; }
+
+/* ── The big face (Brush Away, Brushing Steps) ── */
+.teeth-big, .teeth-show {
+    background: radial-gradient(ellipse at 50% 30%, #ffe3c8 0%, #f5c6a0 68%, #e9b58b 100%);
+}
+.teeth-big { cursor: pointer; }
+.teeth-hair {
+    position: absolute;
+    left: -6%;
+    right: -6%;
+    top: -16%;
+    height: 25%;
+    background: #6b3e1e;
+    border-radius: 0 0 50% 50% / 0 0 100% 100%;
+    box-shadow: 0 0.8cqh 0 rgba(74, 44, 29, 0.25);
+}
+.teeth-eye {
+    position: absolute;
+    top: 11%;
+    height: 15%;
+    aspect-ratio: 0.86;
+    background: #fff;
+    border: 0.7cqh solid #4a2c1d;
+    border-radius: 50%;
+    animation: teethFaceBlink 4.4s infinite;
+}
+.teeth-eye.l { left: 23%; }
+.teeth-eye.r { right: 23%; }
+.teeth-eye i {
+    position: absolute;
+    left: 24%;
+    top: 30%;
+    width: 52%;
+    height: 52%;
+    border-radius: 50%;
+    background: #2d1b12;
+}
+.teeth-eye i::after {
+    content: '';
+    position: absolute;
+    left: 52%;
+    top: 12%;
+    width: 34%;
+    height: 34%;
+    border-radius: 50%;
+    background: #fff;
+}
+.teeth-cheek {
+    position: absolute;
+    top: 27%;
+    width: 8%;
+    aspect-ratio: 1.3;
+    border-radius: 50%;
+    background: #ff9aa8;
+    opacity: 0.55;
+    filter: blur(0.6cqh);
+}
+.teeth-cheek.l { left: 3%; }
+.teeth-cheek.r { right: 3%; }
+/* All clean: happy closed eyes */
+.teeth-field.happy .teeth-eye {
+    background: none;
+    border-color: transparent;
+    border-top-color: #4a2c1d;
+    animation: none;
+}
+.teeth-field.happy .teeth-eye i { display: none; }
+@keyframes teethFaceBlink { 0%, 93%, 100% { transform: scaleY(1); } 96% { transform: scaleY(0.1); } }
+
+.teeth-mouth, .teeth-over {
+    position: absolute;
+    left: 50%;
+    top: 33%;
+    bottom: 5%;
+    width: min(86cqw, 165cqh);
+    transform: translateX(-50%);
+}
+.teeth-mouth {
+    background: radial-gradient(ellipse at 50% 55%, #a12a4c 0%, #6e1731 85%);
+    border: 1.5cqh solid #ec6480;
+    border-radius: 8% 8% 30% 30% / 12% 12% 42% 42%;
+    overflow: hidden;
+    box-shadow: 0 1cqh 0 rgba(120, 50, 40, 0.18);
+}
+.teeth-over { pointer-events: none; z-index: 5; }
+.teeth-gumline { position: absolute; background: #ff8fa3; z-index: 3; }
+.teeth-gumline.top { left: 0; right: 0; top: 0; height: 11%; border-radius: 0 0 40% 40% / 0 0 60% 60%; }
+.teeth-gumline.bottom { left: 8%; right: 8%; bottom: 0; height: 17%; border-radius: 40% 40% 0 0 / 60% 60% 0 0; }
+.teeth-tongue {
+    position: absolute;
+    left: 31%;
+    right: 31%;
+    bottom: 6%;
+    height: 40%;
+    background: radial-gradient(ellipse at 50% 30%, #ff93a6, #f76c88);
+    border-radius: 50% 50% 42% 42% / 60% 60% 40% 40%;
+    z-index: 1;
+}
+.teeth-row { position: absolute; display: flex; justify-content: center; gap: 1.6%; z-index: 2; }
+.teeth-row.top { left: 5%; right: 5%; top: 4%; height: 41%; }
+.teeth-row.bottom { left: 15%; right: 15%; bottom: 8%; height: 36%; }
+.teeth-tooth {
+    position: relative;
+    flex: 1;
+    height: 100%;
+    background: none;
+    border: none;
+    padding: 0;
+    font: inherit;
+    color: inherit;
+}
+button.teeth-tooth { cursor: pointer; }
+.teeth-enamel {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, #ffffff 0%, #eef5ff 100%);
+    border: 0.6cqh solid #aebfd6;
+    border-radius: 10% 10% 44% 44% / 8% 8% 34% 34%;
+    box-shadow: inset -1cqh -0.8cqh 0 rgba(160, 185, 215, 0.28);
+    transition: background 0.4s;
+    overflow: hidden;
+}
+.teeth-row.bottom .teeth-enamel {
+    border-radius: 44% 44% 10% 10% / 34% 34% 8% 8%;
+    box-shadow: inset -1cqh 0.8cqh 0 rgba(160, 185, 215, 0.28);
+}
+/* Shine streak on every tooth */
+.teeth-enamel::before {
+    content: '';
+    position: absolute;
+    left: 14%;
+    top: 22%;
+    width: 13%;
+    height: 34%;
+    border-radius: 999px;
+    background: rgba(255,255,255,0.95);
+    box-shadow: 0 0 0 0.3cqh rgba(190, 215, 240, 0.5);
+}
+.teeth-tooth.dirty .teeth-enamel, .teeth-tooth.brushing .teeth-enamel {
+    background: linear-gradient(180deg, #fff6cf 0%, #f1dd98 100%);
+}
+.teeth-tooth.dirty .teeth-enamel::before, .teeth-tooth.brushing .teeth-enamel::before { opacity: 0.35; }
+.teeth-goo {
+    position: absolute;
+    left: 5%;
+    top: 5%;
+    width: 90%;
+    height: 90%;
+    z-index: 1;
+    overflow: visible;
+    pointer-events: none;
+    opacity: 0;
+}
+.teeth-tooth.dirty .teeth-goo { opacity: 1; }
+.teeth-tooth.brushing .teeth-goo { animation: teethGooOut 0.95s ease-in forwards; }
+@keyframes teethGooOut {
+    0% { opacity: 1; transform: scale(1); }
+    100% { opacity: 0; transform: scale(0.5); }
+}
+/* Foamy teeth (Brushing Steps, after brushing) */
+.teeth-tooth.foam .teeth-enamel::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background:
+        radial-gradient(circle at 22% 26%, #fff 0 15%, #bfe9ff 16% 18%, transparent 19%),
+        radial-gradient(circle at 66% 20%, #fff 0 19%, #bfe9ff 20% 22%, transparent 23%),
+        radial-gradient(circle at 44% 52%, #fff 0 21%, #bfe9ff 22% 24%, transparent 25%),
+        radial-gradient(circle at 80% 60%, #fff 0 14%, #bfe9ff 15% 17%, transparent 18%),
+        radial-gradient(circle at 20% 72%, #fff 0 16%, #bfe9ff 17% 19%, transparent 20%),
+        radial-gradient(circle at 58% 84%, #fff 0 13%, #bfe9ff 14% 16%, transparent 17%);
+    animation: teethFoamIn 0.4s ease-out;
+}
+@keyframes teethFoamIn { from { opacity: 0; transform: scale(0.6); } to { opacity: 1; transform: scale(1); } }
+.teeth-tooth.fresh .teeth-enamel { animation: teethFresh 0.6s ease-out; }
+.teeth-tooth.gleam .teeth-enamel { animation: teethGleam 0.5s ease-out; }
+.teeth-tooth.wiggle { animation: teethWiggle 0.3s ease-in-out; }
+@keyframes teethFresh {
+    0% { filter: brightness(1); transform: scale(1); }
+    40% { filter: brightness(1.25) drop-shadow(0 0 1.5cqh #fff); transform: scale(1.08); }
+    100% { filter: brightness(1); transform: scale(1); }
+}
+@keyframes teethGleam {
+    0%, 100% { filter: none; transform: scale(1); }
+    50% { filter: drop-shadow(0 0 1.6cqh #9df3ff); transform: scale(1.05); }
+}
+@keyframes teethWiggle {
+    0%, 100% { transform: rotate(0); }
+    30% { transform: rotate(-4deg); }
+    70% { transform: rotate(4deg); }
+}
+.teeth-key { position: absolute; left: 50%; transform: translateX(-50%); z-index: 4; pointer-events: none; }
+.teeth-row.top .teeth-key { top: 19%; }
+.teeth-row.bottom .teeth-key { bottom: 29%; }
+.teeth-key .keycap { min-width: clamp(26px, 6.5cqh, 40px); height: clamp(26px, 6.5cqh, 40px); font-size: clamp(0.8rem, 3.4cqh, 1.2rem); padding: 0 6px; }
+
+/* Tally: one slot per sticky tooth */
+.teeth-tally {
+    position: absolute;
+    top: 2.5%;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 6;
+    display: flex;
+    gap: 0.8cqh;
+    padding: 0.8cqh 1.6cqh;
+    background: rgba(255,255,255,0.94);
+    border: 3px solid #2bb5a3;
+    border-radius: 999px;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.25);
+    pointer-events: none;
+}
+.teeth-slot {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: min(8cqh, 5.6cqw);
+    aspect-ratio: 1;
+    font-size: min(5cqh, 3.5cqw);
+    border-radius: 50%;
+    background: #e3e9f2;
+    filter: grayscale(1);
+    opacity: 0.5;
+}
+.teeth-slot.filled {
+    filter: none;
+    opacity: 1;
+    background: #c9fff3;
+    box-shadow: 0 0 0 2px #3ae0c8;
+    animation: teethSlotPop 0.5s ease-out;
+}
+@keyframes teethSlotPop {
+    0% { transform: scale(0.4); }
+    60% { transform: scale(1.35); }
+    100% { transform: scale(1); }
+}
+
+/* The brush that scrubs one tooth */
+.teeth-scrubber {
+    position: absolute;
+    width: 34%;
+    z-index: 7;
+    transform: translate(-18%, -62%);
+    animation: teethScrubOne 0.95s ease-in-out;
+    pointer-events: none;
+}
+.teeth-scrubber .teeth-ico, .teeth-tool .teeth-ico, .teeth-swipe .teeth-ico { width: 100%; height: auto; }
+@keyframes teethScrubOne {
+    0% { transform: translate(-18%, -62%) rotate(-6deg) scale(0.6); opacity: 0; }
+    12% { transform: translate(-27%, -62%) rotate(-6deg) scale(1); opacity: 1; }
+    30% { transform: translate(-9%, -66%) rotate(-3deg); }
+    48% { transform: translate(-27%, -58%) rotate(-8deg); }
+    66% { transform: translate(-9%, -66%) rotate(-3deg); }
+    84% { transform: translate(-27%, -58%) rotate(-8deg); opacity: 1; }
+    100% { transform: translate(-18%, -62%) rotate(-6deg) scale(0.8); opacity: 0; }
+}
+
+/* The brush of the Brushing Steps scene */
+.teeth-tool {
+    position: absolute;
+    left: 50%;
+    top: -33%;
+    width: 36%;
+    transform: translate(-50%, -50%) rotate(-6deg);
+    opacity: 0;
+    z-index: 7;
+}
+.teeth-tool.rest { opacity: 1; }
+.teeth-tool.fly-in { animation: teethFlyIn 0.6s cubic-bezier(.3, 1.4, .5, 1); }
+.tb-paste { display: none; transform-box: fill-box; transform-origin: 50% 100%; }
+.teeth-tool.pasted .tb-paste { display: block; }
+.teeth-tool.squeeze .tb-paste { animation: teethPastePop 0.5s cubic-bezier(.3, 1.6, .5, 1); }
+.teeth-tool.scrubbing { animation: teethScrubAll 1.9s ease-in-out; }
+@keyframes teethFlyIn {
+    0% { transform: translate(160%, -50%) rotate(30deg); opacity: 0; }
+    100% { transform: translate(-50%, -50%) rotate(-6deg); opacity: 1; }
+}
+@keyframes teethPastePop { 0% { transform: scale(0); } 70% { transform: scale(1.5); } 100% { transform: scale(1); } }
+@keyframes teethScrubAll {
+    0% { left: 50%; top: -33%; }
+    12% { left: 30%; top: 26%; }
+    23% { left: 82%; top: 20%; }
+    34% { left: 30%; top: 26%; }
+    45% { left: 82%; top: 20%; }
+    57% { left: 38%; top: 72%; }
+    68% { left: 76%; top: 68%; }
+    79% { left: 38%; top: 72%; }
+    90% { left: 76%; top: 68%; }
+    100% { left: 50%; top: -33%; }
+}
+
+/* Brushing Steps: the strip of steps done so far */
+.teeth-steps { display: flex; justify-content: center; gap: 8px; margin: 0 auto 8px; }
+.teeth-step {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: clamp(40px, 9vw, 54px);
+    aspect-ratio: 1.2;
+    border-radius: 12px;
+    background: var(--card);
+    border: 2px dashed rgba(255,255,255,0.3);
+    color: rgba(255,255,255,0.45);
+    font-weight: 800;
+    font-size: 1.1rem;
+}
+.teeth-step.done { border: 2px solid #3ae0c8; background: #eafffb; }
+.teeth-step.done .teeth-ico { width: 84%; height: auto; }
+.teeth-step.now { border: 2px solid #ffd32a; color: #ffd32a; animation: keyPulse 1.2s ease-in-out infinite; }
+
+/* ── The Cavity Monster ── */
+.teeth-mon { position: absolute; aspect-ratio: 1; }
+.teeth-mon-in {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    transform-origin: 50% 92%;
+    animation: teethBob 1.7s ease-in-out infinite;
+}
+.teeth-mon svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.tm-eyes-shut, .tm-mouth-o, .tm-mouth-yuck, .tm-hat { display: none; }
+.tm-eyes { transform-box: fill-box; transform-origin: center; animation: teethMonBlink 3.6s infinite; }
+.tm-ant { transform-box: fill-box; transform-origin: 50% 100%; animation: teethAnt 2.2s ease-in-out infinite; }
+.tm-arm { transform-box: fill-box; }
+.tm-arm.l { transform-origin: 100% 100%; }
+.tm-arm.r { transform-origin: 0% 100%; }
+.teeth-mon.giggle .tm-eyes, .teeth-mon.dance .tm-eyes, .teeth-mon.yuck .tm-eyes, .teeth-mon.snug .tm-eyes { display: none; }
+.teeth-mon.giggle .tm-eyes-shut, .teeth-mon.dance .tm-eyes-shut, .teeth-mon.yuck .tm-eyes-shut, .teeth-mon.snug .tm-eyes-shut { display: block; }
+.teeth-mon.pout .tm-mouth-happy, .teeth-mon.yuck .tm-mouth-happy { display: none; }
+.teeth-mon.pout .tm-mouth-o { display: block; }
+.teeth-mon.yuck .tm-mouth-yuck { display: block; }
+.teeth-mon.party .tm-hat, .teeth-field.party .tm-hat { display: block; }
+.teeth-mon.giggle .teeth-mon-in { animation: teethMonGiggle 0.32s ease-in-out infinite; }
+.teeth-mon.dance .teeth-mon-in, .teeth-field.party .teeth-mon .teeth-mon-in { animation: teethMonDance 0.5s ease-in-out infinite; }
+.teeth-mon.dance .tm-arm, .teeth-field.party .tm-arm { animation: teethArmWave 0.25s ease-in-out infinite alternate; }
+.teeth-mon.pout .teeth-mon-in { animation: teethMonPout 1.8s ease-in-out infinite; }
+.teeth-mon.yuck .teeth-mon-in { animation: teethMonGiggle 0.2s ease-in-out 6; }
+.teeth-mon.snug .teeth-mon-in { animation: teethMonSnug 2s ease-in-out infinite; }
+.teeth-mon.hop .teeth-mon-in { animation: teethMonHop 0.5s ease-out; }
+/* Tickled by bubbles: he floats away in one, waving */
+.teeth-mon.float-away .teeth-mon-in { animation: teethMonFloat 2s ease-in forwards; }
+.teeth-mon.float-away .teeth-mon-in::after {
+    content: '';
+    position: absolute;
+    inset: -14%;
+    border-radius: 50%;
+    border: 3px solid rgba(255,255,255,0.95);
+    background: radial-gradient(circle at 30% 26%, rgba(255,255,255,0.9) 0 7%, rgba(190, 235, 255, 0.3) 8% 100%);
+}
+.teeth-mon.float-away .tm-arm { animation: teethArmWave 0.25s ease-in-out infinite alternate; }
+
+@keyframes teethBob { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.03, 0.96); } }
+@keyframes teethMonBlink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(0.1); } }
+@keyframes teethAnt { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
+@keyframes teethArmWave { from { transform: rotate(-14deg); } to { transform: rotate(18deg); } }
+@keyframes teethMonGiggle {
+    0%, 100% { transform: rotate(-5deg) scale(1.04, 0.96); }
+    50% { transform: rotate(5deg) scale(0.97, 1.05); }
+}
+@keyframes teethMonDance {
+    0%, 100% { transform: translateY(0) rotate(-6deg); }
+    50% { transform: translateY(-16%) rotate(6deg); }
+}
+@keyframes teethMonPout {
+    0%, 100% { transform: rotate(0) scale(1); }
+    50% { transform: rotate(-5deg) scale(0.96, 0.94); }
+}
+@keyframes teethMonSnug {
+    0%, 100% { transform: rotate(-3deg) scale(1.04, 0.95); }
+    50% { transform: rotate(3deg) scale(1.06, 0.93); }
+}
+@keyframes teethMonHop {
+    0% { transform: translateY(0) scale(1, 1); }
+    45% { transform: translateY(-55%) scale(0.94, 1.08); }
+    85% { transform: translateY(0) scale(1.1, 0.88); }
+    100% { transform: translateY(0) scale(1, 1); }
+}
+@keyframes teethMonFloat {
+    0% { transform: translate(0, 0) rotate(0); opacity: 1; }
+    25% { transform: translate(-10%, -45%) rotate(-8deg); opacity: 1; }
+    50% { transform: translate(10%, -120%) rotate(8deg); opacity: 1; }
+    80% { transform: translate(-8%, -230%) rotate(-6deg); opacity: 1; }
+    100% { transform: translate(0, -340%) rotate(0); opacity: 0; }
+}
+
+/* The little monster riding the teeth in the big mouth */
+.teeth-mon.lil {
+    width: 14%;
+    transform: translate(-50%, -50%);
+    transition: left 0.5s cubic-bezier(.4, 0, .2, 1), top 0.5s cubic-bezier(.4, 0, .2, 1);
+    z-index: 6;
+}
+
+/* His speech bubble */
+.teeth-bub {
+    position: absolute;
+    left: 50%;
+    bottom: 98%;
+    transform: translateX(-50%) scale(0);
+    transform-origin: 50% 100%;
+    padding: 0.2em 0.7em;
+    background: #fff;
+    color: #3b2a5c;
+    border: 3px solid #3b2a5c;
+    border-radius: 1em;
+    font-weight: 800;
+    font-size: clamp(0.8rem, 5cqh, 1.35rem);
+    white-space: nowrap;
+    transition: transform 0.22s cubic-bezier(.3, 1.6, .5, 1);
+    pointer-events: none;
+    z-index: 9;
+}
+.teeth-bub.show { transform: translateX(-50%) scale(1); }
+/* A bubble placed on the stage itself (the monster is hiding behind the tooth) */
+.teeth-bub.free { bottom: auto; transform: translate(-50%, -100%); animation: teethShout 0.25s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes teethShout { from { transform: translate(-50%, -100%) scale(0); } to { transform: translate(-50%, -100%) scale(1); } }
+.teeth-bub::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 100%;
+    margin-left: -7px;
+    border: 7px solid transparent;
+    border-top-color: #3b2a5c;
+}
+
+/* ── Bubbles, sparkles, water ── */
+.teeth-bubble {
+    position: absolute;
+    width: clamp(12px, 3.6cqh, 24px);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: radial-gradient(circle at 30% 30%, #fff 0 22%, rgba(214, 242, 255, 0.88) 24% 100%);
+    border: 1.5px solid #9fd8f5;
+    transform: translate(-50%, -50%) scale(0);
+    animation: teethBubbleUp 1s ease-out forwards;
+    pointer-events: none;
+    z-index: 8;
+}
+@keyframes teethBubbleUp {
+    0% { transform: translate(-50%, -50%) scale(0); opacity: 1; }
+    30% { transform: translate(-50%, -80%) scale(var(--s, 1)); opacity: 1; }
+    100% { transform: translate(-50%, -260%) scale(calc(var(--s, 1) * 1.2)); opacity: 0; }
+}
+.teeth-sparkle {
+    position: absolute;
+    font-size: clamp(1.2rem, 8cqh, 2.8rem);
+    line-height: 1;
+    transform: translate(-50%, -50%) scale(0);
+    animation: teethSparkleAnim 0.9s ease-out forwards;
+    pointer-events: none;
+    z-index: 9;
+}
+@keyframes teethSparkleAnim {
+    0% { transform: translate(-50%, -50%) scale(0) rotate(0); opacity: 1; }
+    45% { transform: translate(-50%, -50%) scale(1.3) rotate(30deg); opacity: 1; }
+    100% { transform: translate(-50%, -70%) scale(0.7) rotate(60deg); opacity: 0; }
+}
+.teeth-wave {
+    position: absolute;
+    inset: -4% 0;
+    border-radius: 30%;
+    background: linear-gradient(90deg, transparent 0%, rgba(94, 224, 255, 0.8) 25%, rgba(160, 238, 255, 0.85) 60%, transparent 100%);
+    transform: translateX(-110%);
+    animation: teethWaveAnim 1s ease-in-out forwards;
+    pointer-events: none;
+    z-index: 8;
+}
+@keyframes teethWaveAnim { to { transform: translateX(110%); } }
+
+/* ── The stage (Snack Time, You Decide!) ── */
+.teeth-stage {
+    background:
+        linear-gradient(rgba(255,255,255,0.45) 2px, transparent 2px) 0 0 / 100% 52px,
+        linear-gradient(90deg, rgba(255,255,255,0.45) 2px, transparent 2px) 0 0 / 52px 100%,
+        linear-gradient(180deg, #a9eee3 0%, #d3f9f2 100%);
+}
+.teeth-stage.night {
+    background:
+        radial-gradient(circle at 78% 18%, #fff 0 1.5px, transparent 2.5px),
+        radial-gradient(circle at 52% 10%, #fff 0 1.5px, transparent 2.5px),
+        radial-gradient(circle at 92% 38%, #fff 0 1.5px, transparent 2.5px),
+        radial-gradient(circle at 34% 22%, #fff 0 1px, transparent 2px),
+        radial-gradient(circle at 66% 34%, #fff 0 1px, transparent 2px),
+        linear-gradient(180deg, #1f2a5e 0%, #44508f 100%);
+}
+.teeth-window {
+    position: absolute;
+    left: 4%;
+    top: 6%;
+    width: 24cqh;
+    aspect-ratio: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: #8fd6ff;
+    border: 1.4cqh solid #fff;
+    box-shadow: 0 0.6cqh 1.6cqh rgba(0,0,0,0.15);
+    font-size: 13cqh;
+    line-height: 1;
+}
+.teeth-stage.night .teeth-window { background: #151c45; border-color: #c9d2ff; }
+.teeth-gum {
+    position: absolute;
+    left: -12%;
+    right: -12%;
+    bottom: -34%;
+    height: 56%;
+    border-radius: 50%;
+    background: radial-gradient(ellipse at 50% 0%, #ffa9b8, #ff8097);
+    box-shadow: inset 0 1.2cqh 0 rgba(255,255,255,0.3);
+}
+.teeth-hero {
+    position: absolute;
+    left: 40%;
+    bottom: 8%;
+    height: 78%;
+    aspect-ratio: 120 / 140;
+    transform: translateX(-50%);
+    z-index: 3;
+    cursor: pointer;
+}
+.teeth-hero-in { width: 100%; height: 100%; transform-origin: 50% 100%; animation: teethBreath 2.6s ease-in-out infinite; }
+.teeth-hero svg { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 0.8cqh 0.6cqh rgba(0,0,0,0.15)); }
+.teeth-hero.bounce .teeth-hero-in { animation: teethBounce 0.6s ease-out; }
+.th-m, .th-brows, .th-eyes-joy, .th-goo, .th-ouch { display: none; }
+.teeth-hero[data-mood="happy"] .th-m-happy,
+.teeth-hero[data-mood="worried"] .th-m-worried,
+.teeth-hero[data-mood="worried"] .th-brows,
+.teeth-hero[data-mood="ouch"] .th-m-ouch,
+.teeth-hero[data-mood="ouch"] .th-brows,
+.teeth-hero[data-mood="strong"] .th-m-strong,
+.teeth-hero[data-mood="strong"] .th-eyes-joy { display: block; }
+.teeth-hero[data-mood="strong"] .th-eyes { display: none; }
+.teeth-hero.gooey .th-goo { display: block; animation: teethGooIn 0.45s cubic-bezier(.3, 1.6, .5, 1); transform-box: fill-box; transform-origin: center; }
+.teeth-hero.ouchy .th-ouch { display: block; }
+.th-zap { animation: teethZap 0.9s ease-in-out infinite; }
+@keyframes teethBreath { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.012, 1.025); } }
+@keyframes teethBounce {
+    0% { transform: scale(1, 1); }
+    30% { transform: scale(1.1, 0.9); }
+    60% { transform: translateY(-9%) scale(0.95, 1.07); }
+    100% { transform: scale(1, 1); }
+}
+@keyframes teethGooIn { from { transform: scale(0.3); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes teethZap { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
+
+.teeth-mon.main {
+    left: 82%;
+    bottom: 9%;
+    height: 44%;
+    transform: translateX(-50%);
+    transition: left 0.55s cubic-bezier(.4, 0, .2, 1), bottom 0.55s cubic-bezier(.4, 0, .2, 1);
+    z-index: 4;
+    cursor: pointer;
+}
+.teeth-mon.main.far { left: 100%; }
+.teeth-mon.main.away { left: 135%; }
+/* Cuddled up against the tooth / peeking out from behind it */
+.teeth-mon.main.at-tooth { left: 62%; bottom: 8%; }
+.teeth-mon.main.hide { left: 60%; bottom: 20%; z-index: 2; }
+.teeth-mon.friend {
+    height: 30%;
+    transform: translateX(-50%) scale(0);
+    transition: transform 0.4s cubic-bezier(.3, 1.6, .5, 1);
+    z-index: 4;
+    pointer-events: none;
+}
+.teeth-mon.friend.f1 { left: 11%; bottom: 7%; }
+.teeth-mon.friend.f2 { left: 88%; bottom: 9%; }
+.teeth-mon.friend.show { transform: translateX(-50%) scale(1); }
+.teeth-fx { position: absolute; inset: 0; pointer-events: none; z-index: 6; }
+
+/* A snack flying to the tooth or to the monster */
+.teeth-toss {
+    position: absolute;
+    left: 50%;
+    bottom: -6%;
+    font-size: 22cqh;
+    line-height: 1;
+    transform: translateX(-50%);
+    filter: drop-shadow(0 4px 3px rgba(0,0,0,0.25));
+}
+.teeth-toss.to-hero { animation: teethTossHero 0.7s ease-in forwards; }
+.teeth-toss.to-mon { animation: teethTossMon 0.7s ease-in forwards; }
+@keyframes teethTossHero {
+    0% { left: 50%; bottom: -6%; transform: translateX(-50%) scale(1) rotate(0); opacity: 1; }
+    55% { left: 44%; bottom: 62%; transform: translateX(-50%) scale(0.8) rotate(-20deg); opacity: 1; }
+    100% { left: 40%; bottom: 40%; transform: translateX(-50%) scale(0.25) rotate(-40deg); opacity: 0; }
+}
+@keyframes teethTossMon {
+    0% { left: 50%; bottom: -6%; transform: translateX(-50%) scale(1) rotate(0); opacity: 1; }
+    55% { left: 70%; bottom: 58%; transform: translateX(-50%) scale(0.8) rotate(20deg); opacity: 1; }
+    100% { left: 82%; bottom: 24%; transform: translateX(-50%) scale(0.25) rotate(40deg); opacity: 0; }
+}
+/* The brush that scrubs the tooth hero */
+.teeth-swipe {
+    position: absolute;
+    left: 40%;
+    top: 46%;
+    width: 46%;
+    transform: translate(-18%, -50%);
+    animation: teethSwipeAnim 1.3s ease-in-out;
+    z-index: 7;
+}
+.teeth-swipe.quick { animation-duration: 0.6s; }
+@keyframes teethSwipeAnim {
+    0% { transform: translate(-34%, -120%) rotate(-8deg); }
+    20% { transform: translate(-4%, -100%) rotate(-4deg); }
+    40% { transform: translate(-34%, -70%) rotate(-8deg); }
+    60% { transform: translate(-4%, -40%) rotate(-4deg); }
+    80% { transform: translate(-34%, -10%) rotate(-8deg); }
+    100% { transform: translate(-4%, 20%) rotate(-4deg); }
+}
+.teeth-drop {
+    position: absolute;
+    font-size: 9cqh;
+    line-height: 1;
+    opacity: 0;
+    transform: translate(-50%, -50%);
+    animation: teethDropAnim 0.9s ease-in forwards;
+}
+@keyframes teethDropAnim {
+    0% { opacity: 0; transform: translate(-50%, -160%) scale(0.6); }
+    30% { opacity: 1; }
+    100% { opacity: 0; transform: translate(-50%, 80%) scale(1); }
+}
+/* A helper (the dentist) or a silly visitor */
+.teeth-prop {
+    position: absolute;
+    font-size: 36cqh;
+    line-height: 1;
+    transform: translate(-50%, -50%);
+    animation: teethPropIn 0.5s cubic-bezier(.3, 1.6, .5, 1) both;
+    z-index: 5;
+}
+.teeth-prop.wobble { animation: teethPropIn 0.5s cubic-bezier(.3, 1.6, .5, 1) both, teethWobble 0.5s ease-in-out 0.5s 5; }
+@keyframes teethPropIn { from { transform: translate(-50%, -50%) scale(0); } to { transform: translate(-50%, -50%) scale(1); } }
+@keyframes teethWobble {
+    0%, 100% { transform: translate(-50%, -50%) rotate(0); }
+    30% { transform: translate(-50%, -50%) rotate(-12deg); }
+    70% { transform: translate(-50%, -50%) rotate(12deg); }
+}
+.teeth-confetti {
+    position: absolute;
+    font-size: 13cqh;
+    line-height: 1;
+    opacity: 0;
+    transform: translate(-50%, -50%);
+    animation: teethConfettiAnim 2s ease-out forwards;
+}
+@keyframes teethConfettiAnim {
+    0% { opacity: 0; transform: translate(-50%, -50%) scale(0.2) rotate(-20deg); }
+    20% { opacity: 1; transform: translate(-50%, -70%) scale(1.2) rotate(10deg); }
+    80% { opacity: 1; transform: translate(-50%, -40%) scale(1) rotate(-8deg); }
+    100% { opacity: 0; transform: translate(-50%, 10%) scale(0.9) rotate(8deg); }
+}
+/* Way too much toothpaste: the foam rises and settles again */
+.teeth-field.flood::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 0;
+    z-index: 5;
+    pointer-events: none;
+    background:
+        radial-gradient(circle at 10% 0, #fff 0 5cqh, transparent 5.2cqh),
+        radial-gradient(circle at 28% 0, #fff 0 7cqh, transparent 7.2cqh),
+        radial-gradient(circle at 48% 0, #fff 0 5.5cqh, transparent 5.7cqh),
+        radial-gradient(circle at 68% 0, #fff 0 7.5cqh, transparent 7.7cqh),
+        radial-gradient(circle at 88% 0, #fff 0 5cqh, transparent 5.2cqh),
+        linear-gradient(180deg, transparent 0 3cqh, rgba(255,255,255,0.92) 3cqh);
+    animation: teethFlood 3.2s ease-in-out forwards;
+}
+@keyframes teethFlood {
+    0% { height: 0; }
+    35%, 70% { height: 58%; }
+    100% { height: 0; }
+}
+
+/* ── Choices: one row ── */
+.choices.teeth-choices {
+    grid-template-columns: repeat(var(--teeth-cols, 3), 1fr);
+    max-width: 620px;
+    gap: 10px;
+}
+.choice-btn.teeth-choice { min-height: 96px; padding: 10px 6px; }
+.choice-btn.teeth-choice .choice-visual { font-size: clamp(2rem, 8vw, 3rem); }
+.choice-btn.teeth-choice .choice-label { font-size: clamp(0.75rem, 2.6vw, 1rem); text-align: center; line-height: 1.15; }
+
+@media (max-height: 700px) {
+    .choice-btn.teeth-choice { min-height: 78px; padding: 6px 4px; }
+    .teeth-steps { margin-bottom: 5px; }
+    .teeth-step { width: 38px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .teeth-mon-in, .tm-ant, .tm-eyes, .teeth-hero-in, .teeth-eye, .th-zap { animation: none; }
+}
