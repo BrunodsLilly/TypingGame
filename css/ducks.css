@@ -1,0 +1,467 @@
+/* ===== Sora's Ducks ===== */
+/* A sunny pond: mama duck swims on the right, ducklings wait on the grassy
+   bank at the bottom (or hide behind bushes) and hop into the water to be
+   counted. Sized like .farm-field; inner sizes are relative to the field
+   (container query units) so it scales from phones to iPad to laptop. */
+
+.duck-prompt { margin-right: 2px; }
+
+.duck-field {
+    /* --dk: a duckling's width, --mk: mama's width */
+    --dk: min(14.5cqw, 24cqh);
+    --mk: min(23cqw, 37cqh);
+    position: relative;
+    width: min(960px, calc(100vw - 40px));
+    height: clamp(280px, calc(100dvh - 215px), 640px);
+    border-radius: 24px;
+    overflow: hidden;
+    border: 4px solid #2f7a4f;
+    box-shadow: 0 8px 30px rgba(0,0,0,0.4);
+    touch-action: none;
+    cursor: pointer;
+    container-type: size;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+}
+/* Held upright: mama swims above her ducklings, so they can be bigger */
+.duck-field.tall { --dk: min(18cqw, 24cqh); --mk: min(26cqw, 22cqh); }
+.duck-field.tall .duck-bush { width: calc(var(--dk) * 1.3); }
+@supports not (width: 1cqw) {
+    .duck-field { --dk: min(13vw, 17vh); --mk: min(20vw, 26vh); }
+}
+/* Portrait tablets have room for a taller pond */
+@media (orientation: portrait) and (min-width: 600px) {
+    .duck-field { height: clamp(280px, calc(100dvh - 230px), 900px); }
+}
+
+/* ── Backdrop ── */
+.duck-sky {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, #6ec6ff 0%, #b8e6ff 24%, #e6f7ff 36%);
+}
+.duck-sun {
+    position: absolute;
+    top: 5%;
+    right: 5%;
+    width: clamp(40px, 8vw, 72px);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: radial-gradient(circle at 40% 40%, #fff59d, #ffd54f 60%, #ffb300);
+    box-shadow: 0 0 0 10px rgba(255, 235, 59, 0.25), 0 0 40px 18px rgba(255, 213, 79, 0.45);
+    animation: farmSunPulse 3s ease-in-out infinite;
+}
+.duck-hills {
+    position: absolute;
+    left: 0;
+    top: 19%;
+    width: 100%;
+    height: 16%;
+}
+.duck-water {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 33%;
+    bottom: 0;
+    background: linear-gradient(180deg, #a3e0fa 0%, #72c8f2 22%, #58b6ea 55%, #3d9fdc 100%);
+    overflow: hidden;
+}
+/* Soft light streaks drifting on the water */
+.duck-water i {
+    position: absolute;
+    height: 3px;
+    border-radius: 3px;
+    background: rgba(255,255,255,0.5);
+    animation: duckShimmer 5s ease-in-out infinite alternate;
+}
+.duck-water i:nth-child(1) { left: 12%; top: 14%; width: 12%; }
+.duck-water i:nth-child(2) { left: 58%; top: 26%; width: 9%; animation-delay: -1.6s; }
+.duck-water i:nth-child(3) { left: 30%; top: 58%; width: 14%; animation-delay: -3s; }
+.duck-water i:nth-child(4) { left: 74%; top: 66%; width: 10%; animation-delay: -2.2s; }
+@keyframes duckShimmer {
+    from { transform: translateX(-30%); opacity: 0.25; }
+    to { transform: translateX(30%); opacity: 0.75; }
+}
+.duck-reeds {
+    position: absolute;
+    top: 20%;
+    height: 19%;
+    aspect-ratio: 0.75;
+    transform: translateX(-50%);
+    transform-origin: 50% 100%;
+    z-index: 1;
+    pointer-events: none;
+    animation: farmSway 3.4s ease-in-out infinite alternate;
+}
+.duck-reeds.small { top: 24%; height: 14%; animation-delay: -1.5s; }
+.duck-reeds svg, .duck-lily svg { display: block; width: 100%; height: 100%; }
+.duck-lily {
+    position: absolute;
+    width: calc(var(--dk) * 0.62);
+    aspect-ratio: 50 / 28;
+    transform: translate(-50%, -50%);
+    z-index: 2;
+    pointer-events: none;
+    animation: duckLilyBob 3.6s ease-in-out infinite alternate;
+}
+.duck-lily:nth-of-type(odd) { animation-delay: -1.8s; }
+@keyframes duckLilyBob {
+    from { transform: translate(-50%, -50%) rotate(-3deg); }
+    to { transform: translate(-50%, -44%) rotate(3deg); }
+}
+.duck-bank {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 100%;
+    height: 23%;
+    z-index: 5;
+    pointer-events: none;
+}
+.duck-flower {
+    position: absolute;
+    font-size: clamp(0.8rem, 3.2cqh, 1.3rem);
+    transform: translate(-50%, -50%);
+    z-index: 5;
+    pointer-events: none;
+    animation: farmSway 3s ease-in-out infinite alternate;
+}
+
+/* ── Counting sign: one numeral per duckling ── */
+.duck-sign {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    z-index: 20;
+    display: flex;
+    gap: 6px;
+    padding: 5px 10px;
+    background: linear-gradient(180deg, #c68a52, #a86b37);
+    border: 3px solid #6b3f1d;
+    border-radius: 999px;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+    pointer-events: none;
+}
+.duck-slot {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: clamp(2.1rem, 7cqh, 3.1rem);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    border: 3px dashed rgba(255, 248, 225, 0.7);
+    background: rgba(0,0,0,0.15);
+    color: rgba(255, 248, 225, 0.55);
+    font-size: clamp(1.25rem, 4.4cqh, 2rem);
+    font-weight: 900;
+    line-height: 1;
+}
+.duck-slot.filled {
+    border: 3px solid #fff8e1;
+    background: var(--nc);
+    color: #fff;
+    text-shadow: 0 2px 2px rgba(0,0,0,0.3);
+    animation: duckSlotPop 0.5s ease-out;
+}
+.duck-sign.full { animation: duckSignGlow 0.6s ease-in-out 4 alternate; }
+@keyframes duckSlotPop {
+    0% { transform: scale(0.4); }
+    60% { transform: scale(1.4); }
+    100% { transform: scale(1); }
+}
+@keyframes duckSignGlow {
+    from { box-shadow: 0 4px 10px rgba(0,0,0,0.3); }
+    to { box-shadow: 0 0 0 6px rgba(255, 234, 167, 0.8), 0 0 30px 10px rgba(255, 215, 0, 0.6); }
+}
+
+/* The big numeral that pops up for each counted duckling */
+.duck-pop {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    z-index: 40;
+    font-size: min(36cqh, 40cqw);
+    font-weight: 900;
+    line-height: 1;
+    color: var(--nc);
+    -webkit-text-stroke: 0.045em #fff;
+    paint-order: stroke fill;
+    text-shadow: 0 0.04em 0 rgba(0,0,0,0.18), 0 0 0.25em rgba(255,255,255,0.7);
+    pointer-events: none;
+    animation: duckPop 1.4s ease-out forwards;
+}
+@keyframes duckPop {
+    0% { opacity: 0; transform: translateX(-50%) scale(0.2) rotate(-12deg); }
+    18% { opacity: 1; transform: translateX(-50%) scale(1.15) rotate(4deg); }
+    30% { transform: translateX(-50%) scale(1) rotate(0); }
+    75% { opacity: 1; transform: translateX(-50%) scale(1) rotate(0); }
+    100% { opacity: 0; transform: translateX(-50%) translateY(-18%) scale(0.9); }
+}
+
+/* ── Mama duck ── */
+.duck-mama {
+    position: absolute;
+    width: var(--mk);
+    aspect-ratio: 1.2;
+    transform: translate(-50%, -100%);
+    z-index: 4;
+}
+.duck-mama-move, .duck-flip, .duck-bob { width: 100%; height: 100%; }
+.duck-mama-move { position: relative; }
+.duck-flip { transform: scaleX(-1); transition: transform 0.4s ease-in-out; } /* she faces her ducklings */
+.duck-mama.lead .duck-flip { transform: scaleX(1); }
+.duck-bob { transform-origin: 50% 90%; animation: duckBob 1.9s ease-in-out infinite alternate; }
+.duck-mama svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.duck-mama .fa-leg-a, .duck-mama .fa-leg-b { display: none; }
+.duck-mama.entering .duck-mama-move { animation: duckMamaIn 1.4s cubic-bezier(0.2, 0.6, 0.35, 1) both; }
+.duck-mama.leaving .duck-mama-move { animation: duckSwimOff 2.6s ease-in forwards; }
+.duck-mama.quack .duck-bob { animation: duckMamaQuack 0.22s ease-in-out 4 alternate; }
+@keyframes duckMamaIn { from { transform: translateX(40cqw); } to { transform: translateX(0); } }
+@keyframes duckSwimOff { to { transform: translateX(118cqw); } }
+@keyframes duckBob {
+    from { transform: rotate(-2.5deg) translateY(0); }
+    to { transform: rotate(2.5deg) translateY(-3%); }
+}
+@keyframes duckMamaQuack {
+    from { transform: rotate(0) scale(1); }
+    to { transform: rotate(-7deg) scale(1.05); }
+}
+.duck-bubble {
+    position: absolute;
+    left: -8%;
+    top: -20%;
+    padding: 0.15em 0.55em;
+    background: #fff;
+    border: 3px solid #4a2c1d;
+    border-radius: 999px;
+    font-size: clamp(0.8rem, calc(var(--mk) * 0.13), 1.5rem);
+    font-weight: 900;
+    color: #4a2c1d;
+    white-space: nowrap;
+    transform: scale(0);
+    transform-origin: 70% 100%;
+    pointer-events: none;
+}
+.duck-mama.quack .duck-bubble { animation: duckBubble 0.9s ease-out; }
+@keyframes duckBubble {
+    0% { transform: scale(0); }
+    20%, 80% { transform: scale(1); }
+    100% { transform: scale(0); }
+}
+
+/* The water line in front of a swimmer (hides where its legs would be) */
+.duck-wake {
+    position: absolute;
+    left: -4%;
+    right: -4%;
+    bottom: 3%;
+    height: 15%;
+    border-radius: 50%;
+    background: linear-gradient(180deg, #8ed6f8, #62bcee);
+    border-top: 2px solid rgba(255,255,255,0.85);
+    box-shadow: 0 0 0 3px rgba(255,255,255,0.22);
+    opacity: 0;
+    pointer-events: none;
+}
+.duck-mama .duck-wake { opacity: 1; left: 12%; right: 12%; bottom: 8%; height: 14%; }
+
+/* ── Ducklings ── */
+.duck-ling {
+    position: absolute;
+    width: var(--dk);
+    aspect-ratio: 1;
+    transform: translate(-50%, -100%);
+    z-index: 6;
+}
+.duck-ling.swim { z-index: 4; }
+.duck-ling.jump { z-index: 30; }
+.duck-ling-in, .duck-ling-art { width: 100%; height: 100%; }
+.duck-ling-in { position: relative; }
+.duck-ling-art { transform-origin: 50% 95%; }
+.duck-ling svg { display: block; width: 100%; height: 100%; overflow: visible; transform-origin: 50% 95%; }
+.dk-jaw, .dk-wing, .dk-leg-a, .dk-leg-b { transform-box: view-box; }
+
+/* Waddling in along the bank */
+.duck-ling.walkin .duck-ling-in { animation: duckWalkIn 1.3s cubic-bezier(0.2, 0.6, 0.35, 1) both; animation-delay: calc(var(--dl, 0s) * 0.25); }
+.duck-ling.walkin .duck-ling-art { animation: faWaddle 0.2s ease-in-out infinite alternate; }
+.duck-ling.walkin .dk-leg-a { animation: faLegA 0.2s ease-in-out infinite alternate; }
+.duck-ling.walkin .dk-leg-b { animation: faLegB 0.2s ease-in-out infinite alternate; }
+@keyframes duckWalkIn { from { transform: translateX(-115cqw); } to { transform: translateX(0); } }
+
+/* Waiting: a little hop now and then, each in its own time */
+.duck-ling.waiting:not(.walkin) .duck-ling-art { animation: duckIdleHop 3.6s ease-in-out infinite; animation-delay: var(--dl, 0s); }
+@keyframes duckIdleHop {
+    0%, 78%, 100% { transform: translateY(0) scale(1, 1); }
+    82% { transform: translateY(0) scale(1.06, 0.92); }
+    90% { transform: translateY(-12%) scale(0.97, 1.05); }
+    96% { transform: translateY(0) scale(1.04, 0.95); }
+}
+
+/* Hiding behind a bush: peeking up now and then */
+.duck-ling.hiding .duck-ling-in { animation: duckPeek 3.4s ease-in-out infinite; animation-delay: var(--dl, 0s); }
+@keyframes duckPeek {
+    0%, 60%, 100% { transform: translateY(0); }
+    72%, 88% { transform: translateY(-14%); }
+}
+
+/* Jumping: wings flapping, legs tucked */
+.duck-ling.jump .dk-wing { animation: duckFlap 0.16s ease-in-out infinite alternate; }
+@keyframes duckFlap { from { transform: rotate(8deg); } to { transform: rotate(-38deg); } }
+
+/* Swimming */
+.duck-ling.swim .dk-legs { opacity: 0; }
+.duck-ling.swim .duck-wake { opacity: 1; }
+.duck-ling.swim .duck-ling-art { animation: duckBob 1.5s ease-in-out infinite alternate; animation-delay: var(--dl, 0s); }
+.duck-ling.leaving .duck-ling-in { animation: duckSwimOff 2.6s ease-in forwards; }
+
+/* One-shot reactions (on the svg, so they stack with the bobbing) */
+.duck-ling.peep .dk-jaw { animation: duckJaw 0.26s ease-in-out 2; }
+.duck-ling.peep .dk-wing { animation: duckFlap 0.13s ease-in-out 4 alternate; }
+.duck-ling.wiggle svg { animation: duckWiggle 0.35s ease-in-out; }
+.duck-ling.nudge svg { animation: duckNudge 0.55s ease-in-out; }
+.duck-ling.cheer svg { animation: duckNudge 0.55s ease-in-out 3; animation-delay: var(--cd, 0s); }
+@keyframes duckJaw { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(24deg); } }
+@keyframes duckWiggle {
+    0%, 100% { transform: rotate(0); }
+    30% { transform: rotate(-7deg); }
+    70% { transform: rotate(7deg); }
+}
+@keyframes duckNudge {
+    0%, 100% { transform: translateY(0) scale(1, 1); }
+    20% { transform: translateY(0) scale(1.08, 0.9); }
+    55% { transform: translateY(-22%) scale(0.95, 1.06); }
+    85% { transform: translateY(0) scale(1.05, 0.94); }
+}
+
+/* The number a counted duckling wears */
+.duck-num {
+    position: absolute;
+    left: 50%;
+    bottom: 98%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: calc(var(--dk) * 0.46);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: #fff;
+    border: calc(var(--dk) * 0.035) solid var(--nc, #ff5d5d);
+    color: var(--nc, #ff5d5d);
+    font-size: calc(var(--dk) * 0.3);
+    font-weight: 900;
+    line-height: 1;
+    box-shadow: 0 3px 6px rgba(0,0,0,0.25);
+    transform: translateX(-50%) scale(0);
+    pointer-events: none;
+}
+.duck-num.on { animation: duckNumIn 0.45s ease-out forwards; }
+@keyframes duckNumIn {
+    0% { transform: translateX(-50%) scale(0); }
+    65% { transform: translateX(-50%) scale(1.3); }
+    100% { transform: translateX(-50%) scale(1); }
+}
+
+/* ── Splash ── */
+.duck-drop {
+    position: absolute;
+    z-index: 31;
+    width: calc(var(--dk) * 0.09);
+    aspect-ratio: 1;
+    border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
+    background: #d9f3ff;
+    border: 1.5px solid #6ec1ee;
+    pointer-events: none;
+    animation: duckDrop 0.7s ease-out forwards;
+}
+@keyframes duckDrop {
+    0% { opacity: 1; transform: translate(-50%, -50%); }
+    60% { opacity: 1; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))); }
+    100% { opacity: 0; transform: translate(calc(-50% + var(--dx) * 1.25), calc(-50% + var(--dy) * 0.4)); }
+}
+.duck-ring {
+    position: absolute;
+    z-index: 3;
+    width: calc(var(--dk) * 0.5);
+    aspect-ratio: 2.6;
+    border-radius: 50%;
+    border: 3px solid rgba(255,255,255,0.85);
+    pointer-events: none;
+    animation: duckRing 0.9s ease-out forwards;
+}
+.duck-ring.big { width: calc(var(--dk) * 0.9); border-width: 4px; }
+@keyframes duckRing {
+    0% { opacity: 1; transform: translate(-50%, -50%) scale(0.3); }
+    100% { opacity: 0; transform: translate(-50%, -50%) scale(2.6); }
+}
+
+/* ── Peekaboo Ducks: bushes and the other little friends ── */
+.duck-bush {
+    position: absolute;
+    bottom: -1%;
+    width: calc(var(--dk) * 1.4);
+    height: var(--dk);
+    padding: 0;
+    background: none;
+    border: none;
+    transform: translateX(-50%);
+    transform-origin: 50% 100%;
+    z-index: 7;
+    cursor: pointer;
+    animation: duckBushIn 0.5s ease-out both;
+}
+.duck-bush svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.duck-bush.wiggle { animation: duckBushWiggle 0.35s ease-in-out; }
+.duck-key {
+    position: absolute;
+    left: 50%;
+    bottom: 12%;
+    transform: translateX(-50%);
+    pointer-events: none;
+}
+.duck-key .keycap { min-width: 36px; height: 36px; font-size: 1.05rem; }
+@keyframes duckBushIn {
+    from { transform: translateX(-50%) scale(0.6, 0.3); }
+    70% { transform: translateX(-50%) scale(1.05, 1.08); }
+    to { transform: translateX(-50%) scale(1); }
+}
+@keyframes duckBushWiggle {
+    0%, 100% { transform: translateX(-50%) rotate(0); }
+    30% { transform: translateX(-50%) rotate(-4deg); }
+    70% { transform: translateX(-50%) rotate(4deg); }
+}
+.duck-other {
+    position: absolute;
+    top: calc(100% - var(--dk) * 0.62);
+    transform: translate(-50%, -100%);
+    z-index: 6;
+    font-size: calc(var(--dk) * 0.78);
+    line-height: 1;
+    pointer-events: none;
+    transition: top 0.35s cubic-bezier(0.3, 1.6, 0.5, 1);
+    animation: duckOtherPeek 3.8s ease-in-out infinite;
+    animation-delay: var(--dl, 0s);
+}
+.duck-other.out { top: calc(100% - var(--dk) * 0.93); z-index: 8; animation: none; }
+.duck-other.hop { animation: duckOtherHop 0.55s ease-in-out; }
+@keyframes duckOtherPeek {
+    0%, 66%, 100% { transform: translate(-50%, -100%); }
+    76%, 90% { transform: translate(-50%, -112%); }
+}
+@keyframes duckOtherHop {
+    0%, 100% { transform: translate(-50%, -100%) scale(1, 1); }
+    25% { transform: translate(-50%, -100%) scale(1.1, 0.88); }
+    60% { transform: translate(-50%, -130%) scale(0.95, 1.06); }
+}
+
+/* Short screens: keep the pond roomy */
+@media (max-height: 560px) {
+    .duck-sign { top: 6px; padding: 3px 8px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .duck-sun, .duck-reeds, .duck-lily, .duck-flower, .duck-water i, .duck-bob,
+    .duck-ling.waiting:not(.walkin) .duck-ling-art, .duck-ling.swim .duck-ling-art,
+    .duck-ling.hiding .duck-ling-in, .duck-other { animation: none; }
+}
