@@ -23,10 +23,16 @@
 //   3 "Bottom to Top"      — build in order: floor, walls, roof, chimney.
 //   4 "Patch the Holes"    — the wind gets in through holes: find the shape
 //                            that fits each one.
+//   5 "Tall Tower"         — the hard one, with no tray of choices at all:
+//                            stack blocks right on the building site to
+//                            reach a star, with only a wagonload of blocks.
+//                            Here sturdy is about HOW you build: a tall
+//                            skinny stack tips over, a staircase stands.
 //
 // Every round is generated synchronously in pigsRound() (inside the engine's
 // seeded Math.random window), so Progress-screen replays rebuild it exactly.
-// Wrong picks on levels 2-4 call resetStreak() once each and never buzz.
+// Wrong picks on levels 2-4 (and a tower the wolf tips over on level 5) call
+// resetStreak() once each and never buzz.
 
 // ── Strings ──
 
@@ -55,7 +61,15 @@ Object.assign(I18N.en, {
   pigsHee: 'Hee hee hee!',
   pigsStronger: "Let's build a stronger house!",
   pigsHooray: 'Hooray!',
-  pigsWolfLost: ['Phew! I am all out of puff!', 'Oof! That house is too strong!', 'I huffed, and I puffed, and now I need a nap!'],
+  pigsWolfLost: ['Phew! I am all out of puff!', 'Oof! That is much too strong!', 'I huffed, and I puffed, and now I need a nap!'],
+  pigsTowerAsk: 'Build a tower up to the star!',
+  pigsTowerReached: 'Up to the star!',
+  pigsTowerEmpty: 'No more blocks! Take one back.',
+  pigsTowerLean: 'It tipped over! A tall stack needs a friend to lean on.',
+  pigsTowerStraw: 'The straw blew away! Put something heavy on top to hold it down.',
+  pigsTowerAgain: 'Try again!',
+  pigsTowerYes: 'What a sturdy tower!',
+  pigsHintTower: 'Tap a spot or press 1-5 to stack · ⌫ takes one back · Space = say it again',
   pigsParty: "You can't blow it down! Come and have some pie, Mister Wolf!",
   pigsThanks: 'Yum! Thank you, little pigs!',
   pigsOink: 'Oink oink!',
@@ -89,7 +103,15 @@ Object.assign(I18N.pt, {
   pigsHee: 'Hi hi hi!',
   pigsStronger: 'Vamos fazer uma casa mais forte!',
   pigsHooray: 'Viva!',
-  pigsWolfLost: ['Ufa! Acabou o meu sopro!', 'Puxa! Essa casa é forte demais!', 'Soprei, bufei, e agora preciso de uma soneca!'],
+  pigsWolfLost: ['Ufa! Acabou o meu sopro!', 'Puxa! Isso é forte demais!', 'Soprei, bufei, e agora preciso de uma soneca!'],
+  pigsTowerAsk: 'Construa uma torre até a estrela!',
+  pigsTowerReached: 'Chegou na estrela!',
+  pigsTowerEmpty: 'Acabaram os blocos! Devolva um.',
+  pigsTowerLean: 'Tombou! Uma pilha alta precisa de um amigo para se apoiar.',
+  pigsTowerStraw: 'A palha voou! Ponha algo pesado em cima para segurar.',
+  pigsTowerAgain: 'Tente de novo!',
+  pigsTowerYes: 'Que torre forte!',
+  pigsHintTower: 'Toque num lugar ou aperte 1-5 para empilhar · ⌫ devolve um bloco · Espaço = repetir',
   pigsParty: 'Você não consegue derrubar! Vem comer torta com a gente, seu Lobo!',
   pigsThanks: 'Oba! Obrigado, porquinhos!',
   pigsOink: 'Oinc oinc!',
@@ -104,6 +126,7 @@ GAME_LEVELS.pigs = [
   { name: 'Strong or Wobbly?', ptName: 'Forte ou Molenga?', desc: 'Bricks or pudding? Pick the strong one', ptDesc: 'Tijolo ou pudim? Escolha o forte', emoji: '🧱' },
   { name: 'Bottom to Top', ptName: 'De Baixo pra Cima', desc: 'Floor, walls, roof: what comes next?', ptDesc: 'Chão, paredes, telhado: o que vem agora?', emoji: '🪜' },
   { name: 'Patch the Holes', ptName: 'Tape os Buracos', desc: 'Which shape fits the hole?', ptDesc: 'Qual forma encaixa no buraco?', emoji: '🔷' },
+  { name: 'Tall Tower', ptName: 'Torre Alta', desc: 'Stack blocks up to the star. Will it stay up?', ptDesc: 'Empilhe blocos até a estrela. Será que aguenta?', emoji: '🏗️' },
 ];
 
 // ── Data ──
@@ -231,6 +254,10 @@ const PIGS_HATS = [
     `<path d="M91 13 V30" stroke="${FARM_OL}" stroke-width="2"/>` },
 ];
 
+/** Tall Tower's building site: columns across, and how high a column may go. */
+const PIGS_COLS = 5;
+const PIGS_ROWS = 4;
+
 /** Speech rate: slow and clear. */
 const PIGS_RATE = 0.8;
 
@@ -247,7 +274,8 @@ const PIGS_AUTO_HUFF_MS = 7000;
  * phase: 'intro' → 'choose' (level 1: pick a material) → 'build' (level 1:
  * tap to add pieces) or 'pick' (levels 2-4: waiting for a choice) ⇄ 'busy'
  * → 'wolf' (he walks in and talks) → 'huff' (waiting for three puffs) →
- * 'blow' → 'end'.
+ * 'blow' → 'end'. Tall Tower builds in 'stack' instead, and goes back to it
+ * when the wolf tips the tower over.
  * @type {{field: HTMLElement, stage: HTMLElement, house: HTMLElement, pig: HTMLElement, wolf: HTMLElement, tray: HTMLElement, fx: HTMLElement, round: object, level: number, phase: string, step: number, pieces: number, mat: string|null, wallMat: string, huffs: number, lockUntil: number, autoHuff: number|null, trayPhase: string, promptPhase: string, note: (() => string)|null, noteIcon: string, ask: string}|null}
  */
 let pigsState = null;
@@ -507,11 +535,23 @@ function pigsWolfSVG() {
  * @returns {string} SVG markup
  */
 function pigsHouseSVG(pal) {
+  return `<svg class="pigs-house-svg" viewBox="0 0 200 190" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+    ${pigsDefs(pal)}
+    ${PIGS_LAYERS.map(p => `<g class="pigs-part" data-part="${p}"></g>`).join('')}
+  </svg>`;
+}
+
+/**
+ * The material textures (straw, sticks, bricks, stones, roof tiles) as SVG
+ * patterns. One copy per scene; every drawing refers to them by id.
+ * @param {{roof: string, door: string}} pal
+ * @returns {string} A <defs> element
+ */
+function pigsDefs(pal) {
   const roofD = farmShade(pal.roof, -0.3);
   const sticks = '<rect width="44" height="9" fill="#b9814e"/><path d="M0 0 H44" stroke="#6e4423" stroke-width="1.6"/>' +
     '<path d="M6 4.6 h9 M27 5 h7" stroke="#8d5a3b" stroke-width="1.3" stroke-linecap="round"/><circle cx="21" cy="4.6" r="1.3" fill="#8d5a3b"/>';
-  return `<svg class="pigs-house-svg" viewBox="0 0 200 190" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
-    <defs>
+  return `<defs>
       <pattern id="pigs-pat-straw" width="14" height="27" y="8" patternUnits="userSpaceOnUse">
         <rect width="14" height="27" fill="#f4d35e"/>
         <path d="M2.5 0 L3.5 27 M7 3 L6.2 24 M11 0 L11.8 27" stroke="#d6a62c" stroke-width="1.3" stroke-linecap="round"/>
@@ -532,9 +572,29 @@ function pigsHouseSVG(pal) {
         <rect width="16" height="11" fill="${pal.roof}"/>
         <path d="M0 0 Q8 13 16 0" fill="none" stroke="${roofD}" stroke-width="1.6"/>
       </pattern>
-    </defs>
-    ${PIGS_LAYERS.map(p => `<g class="pigs-part" data-part="${p}"></g>`).join('')}
-  </svg>`;
+    </defs>`;
+}
+
+/**
+ * One building block for Tall Tower (viewBox 0 0 40 40): a square of bricks
+ * or stones, a round-cornered straw bale, or a mossy boulder that was
+ * already lying on the site.
+ * @param {string} mat - 'brick' | 'stone' | 'straw' | 'rock'
+ * @returns {string} SVG markup
+ */
+function pigsBlockSVG(mat) {
+  let inner;
+  if (mat === 'rock') {
+    inner = `<path d="M3 38.5 Q0 21 8 11 Q13 4 21 4 H27 Q35 6 38 16 Q40 27 37 38.5 Z" fill="#8a94a0" ${FARM_S}/>` +
+      '<path d="M10 15 q7 -7 15 -3" fill="none" stroke="#c9d1d9" stroke-width="2.6" stroke-linecap="round"/>' +
+      `<path d="M4.5 31 q4 -6 8 -1 q3 -5 7 0 q-1 4 -8 4 q-6 0 -7 -3 Z" fill="#6fbf5a" stroke="${FARM_OL}" stroke-width="1.4" stroke-linejoin="round"/>`;
+  } else if (mat === 'straw') {
+    inner = `<rect x="2" y="4" width="36" height="34.5" rx="8" fill="url(#pigs-pat-straw)" ${FARM_S}/>` +
+      '<path d="M13.5 4 V38.5 M26.5 4 V38.5" stroke="#b5651d" stroke-width="2.6"/>';
+  } else {
+    inner = `<rect x="1.5" y="1.5" width="37" height="37" rx="3.5" fill="url(#pigs-pat-${mat})" ${FARM_S}/>`;
+  }
+  return `<svg viewBox="0 0 40 40" aria-hidden="true">${inner}</svg>`;
 }
 
 /** The pattern that fills a roof made of each material. */
@@ -716,6 +776,23 @@ function pigsRound() {
       round.steps.push({ kind: 'part', part: PIGS_CHAIN[i], answer: PIGS_CHAIN[i],
         options: shuffle(PIGS_CHAIN.slice(i, i + (hard ? 3 : 2))) });
     }
+  } else if (level === 4) {
+    // Tall Tower: a star to reach, a boulder or two already on the site, and
+    // just enough blocks for a staircase up to it (plus a spare or two)
+    round.mat = strong();
+    const h = stars < 2 ? 2 : (hard ? 3 + Math.floor(Math.random() * 2) : 3);
+    const c = h - 1 + Math.floor(Math.random() * (PIGS_COLS - h + 1));
+    const nRocks = stars < 1 ? 0 : (hard ? 1 + Math.floor(Math.random() * 2) : 1);
+    // (never a boulder right beside a low star: that would hold the tower up
+    // by itself, and stacking straight up would win)
+    const rocks = shuffle([...Array(PIGS_COLS).keys()].filter(col => !(h === 2 && col === c - 1))).slice(0, nRocks);
+    let need = 0;
+    for (let col = 0; col <= c; col++) need += Math.max(0, h - (c - col) - (rocks.includes(col) ? 1 : 0));
+    const queue = Array(need + (hard ? 1 : 2)).fill(round.mat);
+    // At 3+ stars the wagon also brings straw bales, which blow away unless
+    // something heavy is put on top of them
+    if (hard) for (let i = 0; i < 2; i++) queue.splice(Math.floor(Math.random() * (queue.length + 1)), 0, 'straw');
+    round.tower = { goal: { c, h }, rocks, queue };
   } else {
     round.mat = strong();
     const pool = hard ? Object.keys(PIGS_SHAPES) : PIGS_EASY_SHAPES;
@@ -742,7 +819,18 @@ function pigsRound() {
   friends.forEach((h, i) => { html += `<div class="pigs-friend f${i + 1}" style="--blink:${-1.1 - i * 1.3}s"><div class="pigs-jiggle">${pigsPigSVG(h)}</div></div>`; });
   html += '<span class="pigs-flower" style="left:27.5%;bottom:1%">🌼</span><span class="pigs-flower" style="left:65%;bottom:5%">🌷</span>' +
     '<span class="pigs-flower" style="left:98.5%;bottom:7%">🌸</span>';
-  html += `<div class="pigs-house">${pigsHouseSVG(round.pal)}</div>`;
+  if (level === 4) {
+    const tw = round.tower;
+    html += `<div class="pigs-site"><svg class="pigs-defs" width="0" height="0" aria-hidden="true">${pigsDefs(round.pal)}</svg><div class="pigs-slab"></div>`;
+    for (let c = 0; c < PIGS_COLS; c++) {
+      html += `<div class="pigs-col" data-col="${c}" style="--c:${c}"><div class="pigs-stack">` +
+        (tw.rocks.includes(c) ? `<div class="pigs-block rock">${pigsBlockSVG('rock')}</div>` : '') +
+        `</div><span class="pigs-colkey">${keycapHTML(String(c + 1))}</span></div>`;
+    }
+    html += `<div class="pigs-goal" style="--c:${tw.goal.c};--h:${tw.goal.h}"><span>⭐</span></div></div>`;
+  } else {
+    html += `<div class="pigs-house">${pigsHouseSVG(round.pal)}</div>`;
+  }
   html += `<div class="pigs-pig"><div class="pigs-shadow"></div><div class="pigs-body"><div class="pigs-jiggle">${pigsPigSVG(round.hat)}</div></div></div>`;
   html += '<div class="pigs-wolf" style="--blink:-0.6s"><div class="pigs-walker"><div class="pigs-shadow"></div><div class="pigs-body"><div class="pigs-jiggle">' +
     `<div class="pigs-flip">${pigsWolfSVG()}</div></div></div></div></div>`;
@@ -754,14 +842,25 @@ function pigsRound() {
   pigsState = {
     field, round, level,
     stage: field.querySelector('.pigs-stage'),
-    house: field.querySelector('.pigs-house'),
+    house: field.querySelector('.pigs-house, .pigs-site'),
     pig: field.querySelector('.pigs-pig'),
     wolf: field.querySelector('.pigs-wolf'),
     tray: field.querySelector('.pigs-tray'),
     fx: field.querySelector('.pigs-fx'),
     phase: 'intro', step: 0, pieces: 0, mat: null, wallMat: round.mat || 'brick',
     huffs: 0, lockUntil: 0, autoHuff: null, trayPhase: 'none', promptPhase: 'none', note: null, noteIcon: '🏠', ask: '',
+    tower: null,
   };
+  if (level === 4) {
+    const tw = round.tower;
+    pigsState.tower = {
+      goal: tw.goal, queue: [...tw.queue], history: [], wolfHere: false,
+      cols: [...field.querySelectorAll('.pigs-stack')].map(stack => {
+        const el = stack.querySelector('.pigs-block');
+        return el ? [{ mat: 'rock', el, fixed: true }] : [];
+      }),
+    };
+  }
   field.addEventListener('pointerdown', pigsPointer);
 
   // What is already standing when the round starts
@@ -775,7 +874,7 @@ function pigsRound() {
 
   choicesEl.className = 'choices';
   choicesEl.innerHTML = '';
-  pigsState.phase = level === 0 ? 'choose' : 'pick';
+  pigsState.phase = level === 0 ? 'choose' : (level === 4 ? 'stack' : 'pick');
   pigsRenderTray();
   pigsRenderPrompt();
   pigsMarkHole();
@@ -837,9 +936,17 @@ function pigsRenderTray(phase = pigsState.phase) {
   } else if (phase === 'wolf' || phase === 'huff') {
     html = `<button class="pigs-opt pigs-wide pigs-blow${phase === 'huff' ? ' pigs-pulse' : ' waiting'}" data-act="blow" aria-label="blow">` +
       '<span class="pigs-emo">💨</span><span class="pigs-tap">👆</span></button>';
+  } else if (phase === 'stack') {
+    // Tall Tower has no choices: just the wagon of blocks still to place
+    // (the next one in front) and a button that takes the last one back
+    html = '<button class="pigs-opt pigs-undo" data-act="undo" aria-label="take one back"><span class="pigs-emo">↩️</span>' +
+      `<span class="pigs-key">${keycapHTML('⌫')}</span></button>` +
+      '<div class="pigs-wagon"><div class="pigs-wagon-load"></div><div class="pigs-wagon-bed"></div>' +
+      '<span class="pigs-wheel w1"></span><span class="pigs-wheel w2"></span></div>';
   }
   st.tray.className = `pigs-tray n${n}`;
   st.tray.innerHTML = html;
+  if (phase === 'stack') pigsTowerRefresh();
 }
 
 /**
@@ -860,6 +967,10 @@ function pigsRenderPrompt(phase = pigsState.phase) {
   } else if (phase === 'build') {
     plain = html = t('pigsTapBuild');
     hint = t('pigsHintBuild');
+  } else if (phase === 'stack') {
+    plain = t('pigsTowerAsk');
+    html = `${plain} ⭐`;
+    hint = t('pigsHintTower');
   } else if (phase === 'pick' && step) {
     if (step.kind === 'mat') {
       const where = pigsWord(PIGS_PARTS[step.part], 'the');
@@ -905,7 +1016,7 @@ function pigsNote(text, icon = '🏠') {
 function pigsAsk() {
   const st = pigsState;
   if (!st || !st.ask) return;
-  if (st.phase === 'choose' || st.phase === 'build') pigsLine('pig', st.ask);
+  if (st.phase === 'choose' || st.phase === 'build' || st.phase === 'stack') pigsLine('pig', st.ask);
   else if (st.phase === 'pick' || st.phase === 'huff') pigsSay(st.ask, 'tell');
 }
 
@@ -917,14 +1028,15 @@ function pigsRelabel() {
   pigsBubble('wolf', null);
   pigsRenderTray(st.trayPhase);
   pigsRenderPrompt(st.promptPhase);
-  if (['choose', 'build', 'pick', 'huff'].includes(st.phase)) pigsAsk();
+  if (['choose', 'build', 'pick', 'stack', 'huff'].includes(st.phase)) pigsAsk();
 }
 
 /** Describes the round for the Progress log. */
 function pigsDescribe() {
   const st = pigsState;
   const lvl = GAME_LEVELS.pigs[st.level];
-  return { label: (st.ask || (lang === 'pt' ? lvl.ptName : lvl.name)).slice(0, 60), emoji: lvl.emoji };
+  const ask = st.tower ? t('pigsTowerAsk') : st.ask;
+  return { label: (ask || (lang === 'pt' ? lvl.ptName : lvl.name)).slice(0, 60), emoji: lvl.emoji };
 }
 
 // ── House building ──
@@ -1192,7 +1304,8 @@ function pigsBlow() {
   pigsGusts(7);
   const fall = st.level === 0 ? (PIGS_MATERIALS[st.mat].fall || 'stand') : 'stand';
   pigsLater(() => {
-    if (fall === 'away') pigsBlownAway();
+    if (st.tower) pigsTowerBlown();
+    else if (fall === 'away') pigsBlownAway();
     else if (fall === 'down') pigsFellDown();
     else pigsStoodStrong();
   }, 600);
@@ -1346,9 +1459,16 @@ function pigsStoodStrong() {
     st.wolf.classList.add('dizzy');
     pigsDizzyTone();
     pigsEmoji('💫', st.wolf, 0.45, 0.3);
-    pigsNote(() => pigsWord(PIGS_MATERIALS[st.wallMat], 'yes'), '🏠');
-    pigsLine('wolf', t('pigsWolfLost')[st.round.lost], pigsWin);
+    pigsNote(pigsYes, '🏠');
+    // On Tall Tower the pig climbs its stairs to the star before the cheering
+    pigsLine('wolf', t('pigsWolfLost')[st.round.lost], st.tower ? () => pigsTowerClimb(pigsWin) : pigsWin);
   }, 1900);
+}
+
+/** What the pigs cheer when it stood: "Bricks are strong!" / "What a sturdy tower!". */
+function pigsYes() {
+  const st = pigsState;
+  return st.tower ? t('pigsTowerYes') : pigsWord(PIGS_MATERIALS[st.wallMat], 'yes');
 }
 
 /** The house stood: cheers, a star, and off goes the wolf (or, on the last star, in he comes for pie). */
@@ -1359,7 +1479,7 @@ function pigsWin() {
   st.field.querySelectorAll('.pigs-friend').forEach(f => f.classList.add('hop'));
   Audio_.correct();
   showCelebration();
-  const line = `${t('pigsHooray')} ${pigsWord(PIGS_MATERIALS[st.wallMat], 'yes')}`;
+  const line = `${t('pigsHooray')} ${pigsYes()}`;
   // The final star hands over to the engine's grand finale, which speaks
   // too — so the party comes first.
   if (stars + 1 >= MAX_STARS) {
@@ -1400,6 +1520,254 @@ function pigsParty() {
   });
 }
 
+// ── Tall Tower (level 5) ──
+//
+// No tray of choices: the child stacks blocks straight onto a building site
+// five columns wide, to reach a star. Being sturdy is about the SHAPE: the
+// wolf blows from the right, and a block stays up only if the column on its
+// left is no more than one block lower — something to lean on. So a tall
+// skinny stack tips over and a staircase stands (and, being a staircase, the
+// pig can climb it to the star). Blocks come off a wagon in a fixed order
+// and there are only a few to spare, so neither one material nor one column
+// can be spammed to win.
+
+/**
+ * What the wind leaves standing. Uncovered straw bales fly away first; then
+ * any block more than one step above the column on its left tips over;
+ * which can uncover more straw… until nothing moves.
+ * @param {Array<Array<{mat: string, fixed: boolean}>>} cols - Blocks per column, bottom first
+ * @returns {{h: number[], waves: Array<Array<{c: number, i: number, kind: 'fly'|'tip'}>>}}
+ *   Surviving height per column, and what falls, wave by wave
+ */
+function pigsTowerSettle(cols) {
+  const h = cols.map(col => col.length);
+  const waves = [];
+  for (;;) {
+    const fly = [];
+    cols.forEach((col, c) => {
+      while (h[c] > 0 && col[h[c] - 1].mat === 'straw') { h[c]--; fly.push({ c, i: h[c], kind: 'fly' }); }
+    });
+    if (fly.length) waves.push(fly);
+    const tip = [];
+    for (let c = 0; c < cols.length; c++) {
+      const lean = c === 0 ? 1 : h[c - 1] + 1;
+      while (h[c] > lean && !cols[c][h[c] - 1].fixed) { h[c]--; tip.push({ c, i: h[c], kind: 'tip' }); }
+    }
+    if (tip.length) waves.push(tip);
+    if (!fly.length && !tip.length) return { h, waves };
+  }
+}
+
+/**
+ * Redraws what depends on the tower: blocks that would not survive the wind
+ * wobble (like real wobbly blocks, so trouble can be spotted before the wolf
+ * comes), and the wagon shows the blocks still to place, next one in front.
+ */
+function pigsTowerRefresh() {
+  const st = pigsState;
+  const tw = st.tower;
+  if (!tw) return;
+  const { h } = pigsTowerSettle(tw.cols);
+  tw.cols.forEach((col, c) => col.forEach((b, i) => b.el.classList.toggle('wobbly', i >= h[c])));
+  const load = st.tray.querySelector('.pigs-wagon-load');
+  if (load) {
+    load.innerHTML = tw.queue.slice(0, 9).map((m, i) => `<span class="pigs-mini${i === 0 ? ' next' : ''}">${pigsBlockSVG(m)}</span>`).join('') +
+      `<span class="pigs-wagon-count">${tw.queue.length}</span>`;
+  }
+  const undo = st.tray.querySelector('.pigs-undo');
+  if (undo) {
+    undo.classList.toggle('waiting', !tw.history.length);
+    undo.classList.toggle('pigs-pulse', !tw.queue.length && tw.history.length > 0);
+  }
+}
+
+/**
+ * Drops the next block from the wagon onto a column.
+ * @param {number} c - Column index
+ */
+function pigsTowerAdd(c) {
+  const st = pigsState;
+  const tw = st.tower;
+  if (st.phase !== 'stack') { pigsFidget(); return; }
+  const now = performance.now();
+  if (now < st.lockUntil) return;
+  st.lockUntil = now + 170;
+  if (!tw.queue.length) { pigsTowerEmpty(); return; }
+  const colEl = st.house.querySelector(`.pigs-col[data-col="${c}"]`);
+  if (tw.cols[c].length >= PIGS_ROWS) {
+    // As high as a column can go
+    colEl.classList.remove('full');
+    void colEl.offsetWidth;
+    colEl.classList.add('full');
+    pigsBoing();
+    return;
+  }
+  const mat = tw.queue.shift();
+  const el = document.createElement('div');
+  el.className = 'pigs-block drop';
+  el.innerHTML = pigsBlockSVG(mat);
+  colEl.querySelector('.pigs-stack').appendChild(el);
+  tw.cols[c].push({ mat, el, fixed: false });
+  tw.history.push(c);
+  pigsThunk(tw.cols[c].length * 2);
+  pigsTowerRefresh();
+  if (tw.cols[tw.goal.c].length >= tw.goal.h) pigsTowerReached();
+  else if (!tw.queue.length) pigsLater(pigsTowerEmpty, 450);
+}
+
+/** Takes the last block placed back onto the wagon (↩️ button / Backspace). */
+function pigsTowerUndo() {
+  const st = pigsState;
+  const tw = st.tower;
+  if (!tw || st.phase !== 'stack' || !tw.history.length) { pigsFidget(); return; }
+  const c = tw.history.pop();
+  const b = tw.cols[c].pop();
+  b.el.remove();
+  tw.queue.unshift(b.mat);
+  Audio_.pop(700, 0.35);
+  Audio_.tone(392, 0.1, 'triangle', 0.1);
+  pigsTowerRefresh();
+}
+
+/** The wagon is empty and the star is not reached: the pig says so. */
+function pigsTowerEmpty() {
+  const st = pigsState;
+  if (st.phase !== 'stack' || st.tower.queue.length) return;
+  pigsBoing();
+  if (!pigsTalking()) pigsLine('pig', t('pigsTowerEmpty'));
+}
+
+/** Moves the star: back into its target cell, or up on top of the tower that reached it. */
+function pigsTowerStar(lift, won = false) {
+  const st = pigsState;
+  const goal = st.house.querySelector('.pigs-goal');
+  goal.style.setProperty('--h', st.tower.goal.h + lift);
+  goal.classList.toggle('reached', lift > 0);
+  goal.classList.toggle('won', won);
+}
+
+/** A block reached the star: here comes the wolf to test the tower. */
+function pigsTowerReached() {
+  const st = pigsState;
+  const tw = st.tower;
+  st.phase = 'busy';
+  pigsTowerStar(1);
+  Audio_.correct();
+  st.pig.classList.add('hop');
+  pigsLater(() => st.pig.classList.remove('hop'), 600);
+  pigsNote(() => t('pigsTowerReached'), '⭐');
+  pigsLater(() => {
+    if (!tw.wolfHere) { tw.wolfHere = true; pigsWolfArrives(); return; }
+    // He is still here from last time and goes straight to the huffing
+    st.phase = 'wolf';
+    st.huffs = 0;
+    pigsRenderTray();
+    pigsRenderPrompt();
+    pigsLine('wolf', t('pigsThenHuff'), pigsReadyToHuff);
+  }, 800);
+}
+
+/**
+ * The wolf has blown. Whatever was not sturdy flies or tips off the tower,
+ * wave by wave, and goes back on the wagon. If the block at the star is
+ * still standing, the tower passed.
+ */
+function pigsTowerBlown() {
+  const st = pigsState;
+  const tw = st.tower;
+  const res = pigsTowerSettle(tw.cols);
+  const ok = res.h[tw.goal.c] >= tw.goal.h;
+  // Would it have stood if the straw had been bricks? Then the straw is to blame.
+  const solid = pigsTowerSettle(tw.cols.map(col => col.map(b => ({ mat: 'brick', fixed: b.fixed }))));
+  const cause = solid.h[tw.goal.c] >= tw.goal.h ? 'straw' : 'lean';
+  const back = [];
+  let delay = 0;
+  res.waves.forEach(wave => {
+    const kind = wave[0].kind;
+    wave.forEach(({ c, i }, n) => {
+      const b = tw.cols[c][i];
+      back.push(b.mat);
+      pigsLater(() => {
+        b.el.style.setProperty('--n', n % 3);
+        b.el.classList.remove('wobbly', 'drop');
+        b.el.classList.add(kind);
+        setTimeout(() => b.el.remove(), 950);
+      }, delay);
+    });
+    pigsLater(kind === 'fly' ? pigsWhee : pigsClatter, delay);
+    delay += 480;
+  });
+  tw.cols.forEach((col, c) => {
+    while (col.length > res.h[c]) {
+      col.pop();
+      const k = tw.history.lastIndexOf(c);
+      if (k >= 0) tw.history.splice(k, 1);
+    }
+  });
+  pigsLater(() => {
+    tw.queue.unshift(...back);
+    if (ok) pigsStoodStrong();
+    else pigsTowerFell(cause);
+  }, delay + (res.waves.length ? 700 : 0));
+}
+
+/**
+ * The tower tipped over: giggles, the pig explains what it needed, and the
+ * same tower can be rebuilt better. The wolf stays to try again. One
+ * resetStreak() per tumble.
+ * @param {'lean'|'straw'} cause
+ */
+function pigsTowerFell(cause) {
+  const st = pigsState;
+  st.phase = 'end';
+  resetStreak();
+  pigsTowerStar(0);
+  st.wolf.classList.remove('blowing');
+  st.wolf.classList.add('laugh');
+  pigsBubble('wolf', t('pigsHee'), true);
+  pigsGiggle(true);
+  pigsLater(() => pigsGiggle(), 350);
+  const why = () => t(cause === 'straw' ? 'pigsTowerStraw' : 'pigsTowerLean');
+  pigsNote(why, '🐷');
+  pigsLater(() => {
+    pigsBubble('wolf', null);
+    st.wolf.classList.remove('laugh');
+    pigsLine('pig', `${why()} ${t('pigsTowerAgain')}`, () => {
+      st.phase = 'stack';
+      pigsRenderTray();
+      pigsRenderPrompt();
+    });
+  }, 900);
+}
+
+/**
+ * The tower stood, so the pig hops up it, one step at a time, to the star.
+ * @param {() => void} done
+ */
+function pigsTowerClimb(done) {
+  const st = pigsState;
+  const tw = st.tower;
+  const pig = st.pig;
+  const p = pig.getBoundingClientRect();
+  const site = st.house.getBoundingClientRect();
+  const cell = site.width / PIGS_COLS;
+  const floor = site.bottom - cell * 0.3;
+  pig.classList.add('climbing');
+  for (let c = 0; c <= tw.goal.c; c++) {
+    pigsLater(() => {
+      const x = site.left + (c + 0.5) * cell - (p.left + p.width / 2);
+      const y = floor - tw.cols[c].length * cell - p.bottom;
+      pig.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(0.5)`;
+      Audio_.tone(392 + c * 70, 0.1, 'triangle', 0.13);
+    }, c * 340);
+  }
+  pigsLater(() => {
+    pigsTowerStar(2.1, true);
+    Audio_.bell(1319, 0.9, 0.16);
+    done();
+  }, (tw.goal.c + 1) * 340 + 150);
+}
+
 // ── Input ──
 
 /** Small instant reaction for taps that cannot do anything right now. */
@@ -1420,7 +1788,7 @@ function pigsTickle(el) {
   void j.offsetWidth;
   j.classList.add('wiggle');
   pigsOinkTone();
-  if (['choose', 'pick'].includes(st.phase) && !pigsTalking()) pigsSay(t('pigsOink'), 'pig');
+  if (['choose', 'pick', 'stack'].includes(st.phase) && !pigsTalking()) pigsSay(t('pigsOink'), 'pig');
 }
 
 /** Tapping the wolf when it is not his turn: a wiggle and a tiny "awoo". */
@@ -1469,11 +1837,15 @@ function pigsPointer(e) {
   if (opt) {
     if (opt.dataset.act === 'build') pigsAddPiece();
     else if (opt.dataset.act === 'blow') { if (st.phase === 'huff') pigsHuff(); else pigsFidget(); }
+    else if (opt.dataset.act === 'undo') pigsTowerUndo();
     else pigsChoose(parseInt(opt.dataset.idx));
     return;
   }
   if (st.phase === 'build') { pigsAddPiece(); return; }
   if (st.phase === 'huff') { pigsHuff(); return; }
+  // Tall Tower: touching anywhere in a column drops the next block there
+  const col = e.target.closest('.pigs-col');
+  if (col && st.phase === 'stack') { pigsTowerAdd(parseInt(col.dataset.col)); return; }
   if (e.target.closest('.pigs-wolf')) { pigsWolfTickle(); return; }
   const pig = e.target.closest('.pigs-pig, .pigs-friend');
   if (pig) { pigsTickle(pig); return; }
@@ -1482,9 +1854,10 @@ function pigsPointer(e) {
 
 /**
  * Handles every keypress (the engine forwards all keys but Escape), so
- * keyboard mashing always does something: number keys choose from the tray,
- * Space repeats the question, and any key builds the next piece or makes the
- * wolf huff and puff when it is time for that.
+ * keyboard mashing always does something: number keys choose from the tray
+ * (or, on Tall Tower, drop a block on that column; Backspace takes one
+ * back), Space repeats the question, and any key builds the next piece or
+ * makes the wolf huff and puff when it is time for that.
  * @param {string} key
  */
 function handlePigsKey(key) {
@@ -1492,6 +1865,24 @@ function handlePigsKey(key) {
   if (!st) return;
   if (st.phase === 'build') { pigsAddPiece(); return; }
   if (st.phase === 'huff') { pigsHuff(); return; }
+  if (st.phase === 'stack') {
+    const n = parseInt(key);
+    if (n >= 1 && n <= PIGS_COLS) {
+      const cap = st.house.querySelector(`.pigs-col[data-col="${n - 1}"] .keycap`);
+      if (cap) {
+        cap.classList.add('pressed-anim');
+        setTimeout(() => cap.classList.remove('pressed-anim'), 150);
+      }
+      pigsTowerAdd(n - 1);
+    } else if (key === 'backspace' || key === 'delete') {
+      pigsTowerUndo();
+    } else if (key === ' ') {
+      pigsAsk();
+    } else {
+      pigsTickle(null);
+    }
+    return;
+  }
   if (st.phase === 'choose' || st.phase === 'pick') {
     const n = parseInt(key);
     const count = st.tray.querySelectorAll('.pigs-opt').length;

@@ -90,6 +90,7 @@
     height: var(--sh);
     transform: translateX(-50%);
     z-index: 3;
+    --cell: calc(var(--sh) * 0.16);
 }
 .pigs-flower {
     position: absolute;
@@ -163,7 +164,7 @@
     100% { transform: translate(-50px, -50px) scale(1.5); opacity: 0; }
 }
 .pigs-house.wobble .pigs-house-svg { animation: pigsWobble 0.55s ease-in-out; }
-.pigs-house.flex .pigs-house-svg { animation: pigsFlex 0.5s ease-out; }
+.pigs-house.flex .pigs-house-svg, .pigs-site.flex { animation: pigsFlex 0.5s ease-out; }
 @keyframes pigsWobble {
     0%, 100% { transform: rotate(0); }
     25% { transform: rotate(-4deg); }
@@ -262,6 +263,210 @@
     100% { transform: scale(1.8, 0.05); opacity: 0; }
 }
 
+/* ── Tall Tower: a building site of five columns instead of a house ── */
+.pigs-site {
+    position: absolute;
+    left: 27%;
+    bottom: 0;
+    width: calc(var(--cell) * 5);
+    height: 94%;
+    z-index: 3;
+    transform-origin: 50% 100%;
+}
+.pigs-defs { position: absolute; }
+.pigs-slab {
+    position: absolute;
+    left: -3%;
+    right: -3%;
+    bottom: 0;
+    height: calc(var(--cell) * 0.3);
+    background: linear-gradient(180deg, #c9c1b5, #a9a094);
+    border: 3px solid #4a2c1d;
+    border-radius: 8px;
+}
+.pigs-col {
+    position: absolute;
+    left: calc(var(--c) * var(--cell));
+    bottom: 0;
+    width: var(--cell);
+    height: 100%;
+}
+/* Faint guide lines so the columns can be told apart */
+.pigs-col::before {
+    content: '';
+    position: absolute;
+    left: 6%;
+    right: 6%;
+    bottom: calc(var(--cell) * 0.3);
+    height: calc(var(--cell) * 4);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.1);
+    border: 2px dashed rgba(255, 255, 255, 0.35);
+}
+.pigs-col.full .pigs-stack { animation: pigsWiggle 0.35s ease-in-out; transform-origin: 50% 100%; }
+.pigs-stack {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: calc(var(--cell) * 0.3);
+    display: flex;
+    flex-direction: column-reverse;
+}
+.pigs-colkey {
+    position: absolute;
+    left: 50%;
+    bottom: calc(var(--cell) * -0.08);
+    transform: translateX(-50%);
+    pointer-events: none;
+    z-index: 2;
+}
+.pigs-colkey .keycap {
+    min-width: min(26px, calc(var(--cell) * 0.4));
+    height: min(26px, calc(var(--cell) * 0.4));
+    padding: 0;
+    font-size: min(0.85rem, calc(var(--cell) * 0.27));
+}
+.pigs-block {
+    width: var(--cell);
+    height: var(--cell);
+    flex: none;
+    transform-origin: 50% 100%;
+    pointer-events: none;
+}
+.pigs-block svg { width: 100%; height: 100%; overflow: visible; }
+.pigs-block.drop svg { animation: pigsBlockDrop 0.3s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
+/* Blocks the wind would take: they sway like a wobbly stack of real blocks */
+.pigs-block.wobbly { animation: pigsSway 0.5s ease-in-out infinite alternate; }
+.pigs-block.wobbly:nth-child(odd) { animation-delay: -0.25s; }
+.pigs-block.tip { animation: pigsTip 0.9s cubic-bezier(0.5, 0, 0.9, 0.6) forwards; }
+.pigs-block.fly { animation: pigsBlockFly 0.9s cubic-bezier(0.4, 0, 0.7, 0.6) forwards; }
+@keyframes pigsBlockDrop {
+    0% { transform: translateY(-160%) scale(0.95, 1.05); opacity: 0; }
+    50% { opacity: 1; }
+    80% { transform: translateY(0) scale(1.06, 0.92); }
+    100% { transform: none; opacity: 1; }
+}
+@keyframes pigsSway {
+    from { transform: rotate(-4deg) translateX(-3%); }
+    to { transform: rotate(4deg) translateX(3%); }
+}
+@keyframes pigsTip {
+    0% { transform: none; opacity: 1; }
+    30% { transform: rotate(-28deg) translateX(-12%); opacity: 1; }
+    85% { opacity: 1; }
+    100% { transform: translate(calc(-150% - var(--n, 0) * 45%), 130%) rotate(-200deg); opacity: 0; }
+}
+@keyframes pigsBlockFly {
+    0% { transform: none; opacity: 1; }
+    80% { opacity: 1; }
+    100% { transform: translate(calc(-500% - var(--n, 0) * 60%), calc(-160% - var(--n, 0) * 50%)) rotate(-500deg); opacity: 0; }
+}
+/* The star to reach, in its target cell (then on top of the tower) */
+.pigs-goal {
+    position: absolute;
+    left: calc((var(--c) + 0.5) * var(--cell));
+    bottom: calc(var(--cell) * 0.3 + (var(--h) - 0.5) * var(--cell));
+    width: var(--cell);
+    height: var(--cell);
+    transform: translate(-50%, 50%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: calc(var(--cell) * 0.62);
+    line-height: 1;
+    pointer-events: none;
+    z-index: 6;
+    transition: bottom 0.3s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+.pigs-goal::before {
+    content: '';
+    position: absolute;
+    inset: 6%;
+    border: 3px dashed #ffe066;
+    border-radius: 12px;
+    background: rgba(255, 224, 102, 0.22);
+    animation: pigsGoalGlow 1s ease-in-out infinite alternate;
+}
+.pigs-goal span { position: relative; animation: pigsGoalBob 1.2s ease-in-out infinite; filter: drop-shadow(0 2px 3px rgba(0,0,0,0.3)); }
+.pigs-goal.reached::before { display: none; }
+.pigs-goal.won span { animation: pigsGoalWon 0.9s ease-in-out infinite; }
+@keyframes pigsGoalGlow {
+    from { box-shadow: 0 0 0 0 rgba(255, 224, 102, 0); }
+    to { box-shadow: 0 0 14px 4px rgba(255, 224, 102, 0.8); }
+}
+@keyframes pigsGoalBob {
+    0%, 100% { transform: translateY(4%) scale(1); }
+    50% { transform: translateY(-6%) scale(1.08); }
+}
+@keyframes pigsGoalWon {
+    0%, 100% { transform: scale(1.2) rotate(-12deg); }
+    50% { transform: scale(1.5) rotate(12deg); }
+}
+
+/* The wagon of blocks still to place, and the take-one-back button */
+.pigs-wagon {
+    position: relative;
+    height: 100%;
+    flex: 0 1 58%;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    container-type: size;
+    pointer-events: none;
+    animation: pigsOptIn 0.4s ease-out both;
+}
+.pigs-wagon-load {
+    display: flex;
+    align-items: flex-end;
+    gap: 1.2cqw;
+    height: 62cqh;
+    padding: 0 2cqw 0 5cqw;
+    overflow: hidden;
+}
+.pigs-mini { height: 66%; aspect-ratio: 1; flex: none; }
+.pigs-mini svg { width: 100%; height: 100%; overflow: visible; }
+.pigs-mini.next {
+    height: 96%;
+    margin-right: 1.5cqw;
+    filter: drop-shadow(0 0 5px #fff) drop-shadow(0 0 2px #fff);
+    animation: pigsTap 0.9s ease-in-out infinite;
+}
+.pigs-wagon-count {
+    position: absolute;
+    left: 0;
+    top: 0;
+    z-index: 1;
+    min-width: 2.1em;
+    padding: 0.15em 0.4em;
+    border-radius: 99px;
+    background: #4a2c1d;
+    color: #fff8e1;
+    font-size: clamp(0.8rem, 20cqh, 1.4rem);
+    font-weight: 800;
+    text-align: center;
+}
+.pigs-wagon-bed {
+    height: 17cqh;
+    margin-bottom: 12cqh;
+    border: 3px solid #4a2c1d;
+    border-radius: 8px;
+    background: repeating-linear-gradient(90deg, #c68a52 0 22px, #a86b37 22px 25px);
+    box-shadow: 0 6px 10px rgba(0,0,0,0.25);
+}
+.pigs-wheel {
+    position: absolute;
+    bottom: 0;
+    width: 24cqh;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: radial-gradient(circle, #f1d9b5 0 22%, #6b3f1d 24% 100%);
+    border: 3px solid #4a2c1d;
+}
+.pigs-wheel.w1 { left: 12%; }
+.pigs-wheel.w2 { right: 12%; }
+.pigs-opt.pigs-undo { aspect-ratio: 1; align-self: center; height: 78%; background: linear-gradient(180deg, #f2fbff, #cfeeff); }
+
 /* ── Pigs and wolf ── */
 .pigs-pig, .pigs-friend, .pigs-wolf { position: absolute; }
 .pigs-pig { left: 3%; bottom: 0; width: 21%; aspect-ratio: 1.2; z-index: 5; }
@@ -354,6 +559,9 @@
     50% { transform: rotate(9deg); }
 }
 
+/* Hopping up the tower's steps (pigsTowerClimb sets the transform) */
+.pigs-pig.climbing { transform-origin: 50% 100%; transition: transform 0.3s cubic-bezier(0.3, 1.4, 0.6, 1); z-index: 7; }
+.pigs-pig.climbing .pigs-shadow { opacity: 0; }
 .pigs-pig.hop .pigs-body, .pigs-friend.hop .pigs-jiggle { animation: pigsHop 0.3s ease-in-out 4; }
 .pigs-pig.cheer .pigs-body { animation: pigsHop 0.34s ease-in-out infinite; }
 .pigs-pig.nope .fa-head { animation: pigsNo 0.8s ease-in-out; }
@@ -587,6 +795,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .pigs-sun, .pigs-flower, .pigs-smoke, .pigs-opt.pigs-pulse, .pigs-tap, .pigs-wolf.ready .pigs-body { animation: none; }
+    .pigs-sun, .pigs-flower, .pigs-smoke, .pigs-opt.pigs-pulse, .pigs-tap, .pigs-wolf.ready .pigs-body,
+    .pigs-goal span, .pigs-goal::before, .pigs-mini.next { animation: none; }
     .pigs-smoke { opacity: 0.9; }
 }
