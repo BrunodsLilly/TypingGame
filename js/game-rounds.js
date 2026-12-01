@@ -773,10 +773,22 @@ const ANIMALS_DATA = [
 ];
 
 /**
- * Sets up an Animals round: picks a target animal by its sound,
- * shows 4 emoji choices, maps keys 1-4, and speaks the prompt.
+ * Sets up an Animals round. Level 1 ("Who Says?") is the classic four-choice
+ * quiz; level 2 ("Animal Farm") sends Old MacDonald's cartoon animals
+ * wandering the farm and the child touches the one that makes the sound.
  */
 function animalsRound() {
+  if (getLevel('animals') === 1) { animalSoundsRound(); return; }
+  // Classic quiz: make sure no farm from an earlier round is still running
+  if (typeof farmStop === 'function') { farmStop(); farmState = null; }
+  animalsQuizRound();
+}
+
+/**
+ * "Who Says?" level: picks a target animal by its sound,
+ * shows 4 emoji choices, maps keys 1-4, and speaks the prompt.
+ */
+function animalsQuizRound() {
   const correct = ANIMALS_DATA[Math.floor(Math.random() * ANIMALS_DATA.length)];
   const options = pickN(ANIMALS_DATA, 4, correct);
   const correctIdx = options.indexOf(correct);
@@ -3811,8 +3823,10 @@ const FARM_Y_MAX = 0.95;
 /**
  * State for the current farm round. Each animal tracks its position
  * (x = center, y = feet, as fractions of the field), velocity, and whether
- * it's pausing to graze.
- * @type {{field: HTMLElement, animals: Array<{kind: object, color: object, el: HTMLElement, x: number, y: number, vx: number, vy: number, idle: boolean, timer: number, frozen: boolean, oops: boolean}>, targetIdx: number, speed: number, pauseChance: number, wrong: number, raf: number|null, last: number}|null}
+ * it's pausing to graze. `game` is the mode that owns the farm ('farm', or
+ * 'animals' for its Animal Farm level); `mode` is what the prompt names:
+ * 'color' ("Touch the red dog!") or 'sound' ("Who says moo?").
+ * @type {{game: string, mode: 'color'|'sound', field: HTMLElement, animals: Array<{kind: object, color: object, el: HTMLElement, x: number, y: number, vx: number, vy: number, idle: boolean, timer: number, frozen: boolean, oops: boolean}>, targetIdx: number, speed: number, pauseChance: number, wrong: number, raf: number|null, last: number}|null}
  */
 let farmState = null;
 
@@ -3822,9 +3836,44 @@ let farmScore = 0;
 /** True once the Old MacDonald tune has played this session. */
 let farmSongPlayed = false;
 
-/** Best farm score ever, persisted to localStorage. */
+/** localStorage key holding the best score for each game that uses the farm. */
+const FARM_BEST_KEYS = { farm: 'farmBest', animals: 'animalFarmBest' };
+
+/** Best score ever for the game currently on the farm (loaded each round). */
 let farmBest = 0;
-try { farmBest = parseInt(localStorage.getItem('farmBest')) || 0; } catch (_) { /* ignore */ }
+
+/** Reads the saved best score for a game that uses the farm. */
+function farmLoadBest(game) {
+  try { return parseInt(localStorage.getItem(FARM_BEST_KEYS[game])) || 0; } catch (_) { return 0; }
+}
+
+/**
+ * Natural coats for the Animal Farm level, where the sound (not a color)
+ * is the clue: a tan dog, ginger cat, pink pig, brown cow…
+ */
+const FARM_NATURAL_HEX = {
+  dog: '#c8915a', cat: '#ff9f43', pig: '#ffb0c8', cow: '#a1887f',
+  duck: '#ffd93d', sheep: '#f7f3ea', chicken: '#fff6e6',
+};
+
+/** An animal's sound in the current language. */
+function farmSound(kind) {
+  return lang === 'pt' ? kind.ptSound : kind.sound;
+}
+
+/**
+ * Names a farm animal for speech. Color mode: "red dog" (see farmName).
+ * Sound mode: just the animal ("cow"), since every animal there is a
+ * different kind.
+ * @returns {{phrase: string, art: string, colorWord: string, noun: string}}
+ */
+function farmAnimalName(a) {
+  if (farmState && farmState.mode === 'sound') {
+    const noun = lang === 'pt' ? a.kind.pt : a.kind.name;
+    return { phrase: noun, art: lang === 'pt' ? (a.kind.g === 'f' ? 'a' : 'o') : 'the', colorWord: '', noun };
+  }
+  return farmName(a.kind, a.color);
+}
 
 /**
  * Names an animal in the current language.
@@ -3840,9 +3889,10 @@ function farmName(kind, color) {
   return { phrase: `${color.name} ${kind.name}`, art: 'the', colorWord: color.name, noun: kind.name };
 }
 
-/** The spoken "Touch the red dog!" prompt for the current target. */
+/** The spoken "Touch the red dog!" (or "Who says moo?") prompt for the current target. */
 function farmPromptSpeech() {
   const a = farmState.animals[farmState.targetIdx];
+  if (farmState.mode === 'sound') return `${t('whoSays')} ${farmSound(a.kind)}?`;
   const n = farmName(a.kind, a.color);
   return lang === 'pt'
     ? t('farmTouch').replace('%s', `${n.art === 'a' ? 'na' : 'no'} ${n.phrase}`)
@@ -3969,13 +4019,46 @@ function farmRound() {
   farmStop();
   const level = getLevel('farm');
   const hard = stars >= 3;
-  const group = farmPickGroup(level, hard);
+  farmStartRound({
+    game: 'farm', mode: 'color',
+    group: farmPickGroup(level, hard),
+    speed: [0.045, 0.07, 0.095][level] * (hard ? 1.3 : 1),
+    step: [0.5, 0.42, 0.34][level],
+    pauseChance: [0.45, 0.3, 0.2][level],
+  });
+}
+
+/**
+ * Animals game, level 2 ("Animal Farm"): Old MacDonald's animals, in their
+ * natural coats, wander the farm and the child touches (or presses the
+ * number of) the one that makes the sound — "Who says moo?". Every animal
+ * is a different kind, so the sound alone picks it out. 3 animals at first;
+ * at 3+ stars, 4 animals that move faster.
+ */
+function animalSoundsRound() {
+  farmStop();
+  const hard = stars >= 3;
+  const kinds = shuffle(FARM_ANIMALS).slice(0, hard ? 4 : 3); // target first
+  farmStartRound({
+    game: 'animals', mode: 'sound',
+    group: kinds.map(kind => ({ kind, color: { name: kind.name, pt: kind.pt, ptF: kind.pt, hex: FARM_NATURAL_HEX[kind.name] } })),
+    speed: hard ? 0.065 : 0.045,
+    step: hard ? 0.42 : 0.5,
+    pauseChance: hard ? 0.3 : 0.45,
+  });
+}
+
+/**
+ * Builds the farm and its wandering animals and starts the animation loop.
+ * Shared by Old MacDonald and the Animals game's Animal Farm level.
+ * @param {{game: string, mode: 'color'|'sound', group: Array<{kind: object, color: object}>, speed: number, step: number, pauseChance: number}} opts
+ *   `group` lists the animals with the target first.
+ */
+function farmStartRound({ game, mode, group, speed, step, pauseChance }) {
   const target = group[0];
   const order = shuffle(group);
   const targetIdx = order.indexOf(target);
-
-  const speed = [0.045, 0.07, 0.095][level] * (hard ? 1.3 : 1);
-  const step = [0.5, 0.42, 0.34][level];
+  farmBest = farmLoadBest(game);
 
   let html = `<div class="farm-field" id="farm-field">${farmSceneHTML()}`;
   const n = order.length;
@@ -3999,17 +4082,23 @@ function farmRound() {
 
   const field = extraArea.querySelector('#farm-field');
   animals.forEach((a, i) => { a.el = field.querySelector(`.farm-animal[data-idx="${i}"]`); });
-  farmState = { field, animals, targetIdx, speed, pauseChance: [0.45, 0.3, 0.2][level], wrong: 0, raf: null, last: performance.now() };
+  farmState = { game, mode, field, animals, targetIdx, speed, pauseChance, wrong: 0, raf: null, last: performance.now() };
   field.addEventListener('pointerdown', farmPointer);
   farmRender();
 
-  // Prompt: "Touch the [red] dog!" with the color word highlighted
-  const nm = farmName(target.kind, target.color);
-  const hl = `<span class="prompt-highlight farm-color-word" style="background:${target.color.hex}">${nm.colorWord}</span>`;
-  const phraseHTML = lang === 'pt' ? `${nm.noun} ${hl}` : `${hl} ${nm.noun}`;
-  const lead = lang === 'pt' ? `${nm.art === 'a' ? 'na' : 'no'} ${phraseHTML}` : phraseHTML;
   promptEmoji.textContent = '';
-  promptText.innerHTML = `<span class="farm-prompt-emoji">${target.kind.emoji}</span> ${t('farmTouch').replace('%s', lead)} <button class="farm-say" aria-label="say again">🔊</button>`;
+  const sayBtn = '<button class="farm-say" aria-label="say again">🔊</button>';
+  if (mode === 'sound') {
+    // Prompt: "Who says "moo"?" — no picture, the sound is the whole clue
+    promptText.innerHTML = `${t('whoSays')} <b>"${farmSound(target.kind)}"</b>? ${sayBtn}`;
+  } else {
+    // Prompt: "Touch the [red] dog!" with the color word highlighted
+    const nm = farmName(target.kind, target.color);
+    const hl = `<span class="prompt-highlight farm-color-word" style="background:${target.color.hex}">${nm.colorWord}</span>`;
+    const phraseHTML = lang === 'pt' ? `${nm.noun} ${hl}` : `${hl} ${nm.noun}`;
+    const lead = lang === 'pt' ? `${nm.art === 'a' ? 'na' : 'no'} ${phraseHTML}` : phraseHTML;
+    promptText.innerHTML = `<span class="farm-prompt-emoji">${target.kind.emoji}</span> ${t('farmTouch').replace('%s', lead)} ${sayBtn}`;
+  }
   promptText.querySelector('.farm-say').addEventListener('click', farmSayPrompt);
   choicesEl.className = 'choices';
   choicesEl.innerHTML = '';
@@ -4023,7 +4112,7 @@ function farmRound() {
     delay = Audio_.melody(OLD_MACDONALD_TUNE, 0.26) * 1000 + 300;
   }
   setTimeout(() => {
-    if (currentGame === 'farm' && farmState && farmState.field === field) farmSayPrompt();
+    if (currentGame === game && farmState && farmState.field === field) farmSayPrompt();
   }, delay);
 
   farmState.raf = requestAnimationFrame(farmTick);
@@ -4166,6 +4255,24 @@ function farmPop(a, text) {
 }
 
 /**
+ * Pops a comic speech bubble ("Moo!") above a touched animal.
+ * @param {object} a - Animal from farmState.animals
+ * @param {string} text
+ */
+function farmBubble(a, text) {
+  const field = farmState.field;
+  field.querySelectorAll('.farm-bubble').forEach(b => b.remove());
+  const r = a.el.querySelector('svg').getBoundingClientRect(), fr = field.getBoundingClientRect();
+  const bubble = document.createElement('div');
+  bubble.className = 'farm-bubble';
+  bubble.textContent = text;
+  bubble.style.left = Math.min(fr.width - 60, Math.max(60, r.left + r.width / 2 - fr.left)) + 'px';
+  bubble.style.top = (r.top - fr.top - 22) + 'px'; // clear of the number badge
+  field.appendChild(bubble);
+  setTimeout(() => bubble.remove(), 1600);
+}
+
+/**
  * Checks the touched animal. Correct: it hops for joy, points float up,
  * a star is earned, and it "speaks" (The red dog says woof woof!).
  * Wrong: it shakes its head, and the child hears what it actually was.
@@ -4182,7 +4289,9 @@ function selectFarmAnimal(idx) {
     setTimeout(() => keycap.classList.remove('pressed-anim'), 150);
   }
 
-  const nm = farmName(a.kind, a.color);
+  const nm = farmAnimalName(a);
+  const sound = farmSound(a.kind);
+  farmBubble(a, sound.charAt(0).toUpperCase() + sound.slice(1) + '!');
   if (idx === st.targetIdx) {
     inputLocked = true;
     a.frozen = true;
@@ -4201,7 +4310,7 @@ function selectFarmAnimal(idx) {
     }
     if (farmScore > farmBest) {
       farmBest = farmScore;
-      try { localStorage.setItem('farmBest', String(farmBest)); } catch (_) { /* ignore */ }
+      try { localStorage.setItem(FARM_BEST_KEYS[st.game], String(farmBest)); } catch (_) { /* ignore */ }
       const bestEl = st.field.querySelector('#farm-best');
       if (bestEl) bestEl.textContent = farmBest;
     }
@@ -4212,7 +4321,7 @@ function selectFarmAnimal(idx) {
     earnStar();
 
     const who = lang === 'pt' ? `${nm.art === 'a' ? 'A' : 'O'} ${nm.phrase}` : nm.phrase;
-    const says = t('farmSays').replace('%s', who).replace('%s', lang === 'pt' ? a.kind.ptSound : a.kind.sound);
+    const says = t('farmSays').replace('%s', who).replace('%s', sound);
     setTimeout(() => Audio_.speak(says), 400);
 
     setTimeout(() => {
@@ -4232,7 +4341,11 @@ function selectFarmAnimal(idx) {
     Audio_.wrong();
     resetStreak();
     const which = lang === 'pt' ? `${nm.art === 'a' ? 'Essa é a' : 'Esse é o'} ${nm.phrase}` : nm.phrase;
-    setTimeout(() => Audio_.speak(t('farmOops').replace('%s', which)), 300);
+    // Animal Farm: the wrong animal still teaches its own sound
+    const oops = st.mode === 'sound'
+      ? t('animalOops').replace('%s', which).replace('%s', sound)
+      : t('farmOops').replace('%s', which);
+    setTimeout(() => Audio_.speak(oops), 300);
     setTimeout(() => {
       a.oops = false;
       a.el.classList.remove('oops');
@@ -5697,4 +5810,2572 @@ function pzComplete() {
     stars = MAX_STARS - 1;
     earnStar();
   }, 2800);
+}
+
+// ============================================
+// Trace It — Apple Pencil / finger tracing (key A)
+// ============================================
+//
+// A figure (a line, shape, number, or letter) is drawn as a soft "road" on a
+// chalkboard, one road per stroke, in handwriting stroke order. The child
+// traces each stroke from its green start dot (a little buddy waits there)
+// to the treat at its end; the road fills with color behind the pencil.
+//
+// Input is Pointer Events, so Apple Pencil, finger and mouse all work.
+// Apple Pencil gets extras: pressure-sensitive ink, coalesced (240 Hz)
+// samples for smooth lines, a hover ring on hover-capable iPads, and palm
+// rejection — once the Pencil has been used, finger/palm contacts on the
+// board are ignored for a while, and the Pencil always wins over a touch.
+//
+// Progress along a stroke only advances near its current frontier (a short
+// look-ahead window), so strokes must be traced from the start, in order,
+// in the right direction — but wobbles inside the road are forgiven. A lot
+// of ink far off the road in one pen-down is an "oops" (one resetStreak()
+// per figure). One traced figure = one star.
+
+/** Stroke sets per level: tolerance (road half-width) in board units (board = 100×100). */
+const TR_LEVELS = [
+  { pool: 'lines', tol: 10 },
+  { pool: 'shapes', tol: 9 },
+  { pool: 'digits', tol: 8 },
+  { pool: 'upper', tol: 8 },
+  { pool: 'lower', tol: 7 },
+];
+
+/** Buddies that ride along the stroke, and the treat waiting at its end. */
+const TR_BUDDIES = [
+  ['🐝', '🌻'], ['🐭', '🧀'], ['🐰', '🥕'], ['🐶', '🦴'], ['🐵', '🍌'],
+  ['🐞', '🍃'], ['🐢', '🍓'], ['🐿️', '🌰'], ['🐛', '🍎'], ['🐼', '🎋'],
+];
+
+/** Bright chalk/crayon ink colors. */
+const TR_INKS = ['#ff6b6b', '#ffa94d', '#ffd43b', '#69db7c', '#4dabf7', '#b197fc', '#f783ac', '#3bc9db'];
+
+/** A rising pentatonic "tracing song": one note per few units of progress. */
+const TR_NOTES = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.51];
+
+/** Look-ahead (board units) when searching for progress past the frontier. */
+const TR_LOOKAHEAD = 12;
+
+/** Off-road ink (board units) in one pen-down that counts as an "oops". */
+const TR_OOPS_LEN = 28;
+
+/** Touches on the board are ignored for this long after the Pencil was last seen (palm rejection). */
+const TR_PALM_MS = 8000;
+
+/** Builds a one-stroke 5-point star (pentagram) path. */
+function trStarPath() {
+  const v = [];
+  for (let k = 0; k < 5; k++) {
+    const a = (-90 + k * 72) * Math.PI / 180;
+    v.push([50 + 38 * Math.cos(a), 54 + 38 * Math.sin(a)]);
+  }
+  return 'M ' + [0, 2, 4, 1, 3, 0].map(i => `${v[i][0].toFixed(1)} ${v[i][1].toFixed(1)}`).join(' L ');
+}
+
+/** Builds a snail-shell spiral path, from the middle outward. */
+function trSpiralPath() {
+  const pts = [];
+  const turns = 1.75, n = 120;
+  for (let i = 0; i <= n; i++) {
+    const f = i / n;
+    const a = (-90 - f * turns * 360) * Math.PI / 180;
+    const r = 5 + f * 32;
+    pts.push(`${(50 + r * Math.cos(a)).toFixed(1)} ${(52 + r * Math.sin(a)).toFixed(1)}`);
+  }
+  return 'M ' + pts.join(' L ');
+}
+
+/**
+ * Every traceable figure. Strokes use a tiny path language in 100×100 board
+ * units: `M x y` move, `L x y` line, `Q cx cy x y` curve, `D x y` a dot to
+ * tap, and `E cx cy rx ry a0 a1` an elliptical arc from angle a0 to a1
+ * (degrees; 0 = right, 90 = down, so decreasing angles run counterclockwise
+ * on screen). Stroke order and direction follow common preschool
+ * handwriting practice (circles start at the top and go counterclockwise).
+ * Letter/number names come from `sym`; lines and shapes carry their own.
+ */
+const TR_FIGURES = {
+  lines: [
+    { id: 'down', icon: '⬇️', name: 'a line going down', pt: 'uma linha para baixo', label: '|', strokes: ['M 50 14 L 50 86'] },
+    { id: 'across', icon: '➡️', name: 'a line going across', pt: 'uma linha deitada', label: '—', strokes: ['M 14 50 L 86 50'] },
+    { id: 'slant', icon: '↙️', name: 'a slanty line', pt: 'uma linha inclinada', label: '/', strokes: ['M 72 16 L 28 84'] },
+    { id: 'slant2', icon: '↘️', name: 'a slanty line', pt: 'uma linha inclinada', label: '\\', strokes: ['M 28 16 L 72 84'] },
+    { id: 'cross', icon: '➕', name: 'a cross', pt: 'uma cruz', label: '+', strokes: ['M 50 16 L 50 84', 'M 16 50 L 84 50'] },
+    { id: 'ex', icon: '✖️', name: 'an X', pt: 'um X', label: '×', strokes: ['M 24 20 L 76 80', 'M 76 20 L 24 80'] },
+    { id: 'ring', icon: '⭕', name: 'a circle', pt: 'um círculo', label: '○', strokes: ['E 50 50 32 32 -90 -450'] },
+    { id: 'wave', icon: '🌊', name: 'a wave', pt: 'uma onda', label: '〰', strokes: ['M 10 50 Q 20 26 30 50 Q 40 74 50 50 Q 60 26 70 50 Q 80 74 90 50'] },
+    { id: 'zigzag', icon: '⚡', name: 'a zigzag', pt: 'um zigue-zague', label: 'ᐱᐱ', strokes: ['M 10 66 L 26 34 L 42 66 L 58 34 L 74 66 L 90 34'] },
+    { id: 'rainbow', icon: '🌈', name: 'a rainbow', pt: 'um arco-íris', label: '◠', strokes: ['E 50 76 36 46 180 360'] },
+    { id: 'hills', icon: '⛰️', name: 'bumpy hills', pt: 'morrinhos', label: '⌒⌒', strokes: ['E 23.3 66 13.3 26 180 360 E 50 66 13.3 26 180 360 E 76.7 66 13.3 26 180 360'] },
+    { id: 'spiral', icon: '🐌', name: 'a snail shell', pt: 'um caracol', label: '@', strokes: [trSpiralPath()] },
+  ],
+  shapes: [
+    { id: 'circle', icon: '⭕', name: 'a circle', pt: 'um círculo', label: '○', strokes: ['E 50 50 34 34 -90 -450'] },
+    { id: 'oval', icon: '🥚', name: 'an oval', pt: 'um oval', label: '⬯', strokes: ['E 50 50 24 37 -90 -450'] },
+    { id: 'square', icon: '🟥', name: 'a square', pt: 'um quadrado', label: '□', strokes: ['M 22 22 L 22 78 L 78 78 L 78 22 L 22 22'] },
+    { id: 'rect', icon: '🟦', name: 'a rectangle', pt: 'um retângulo', label: '▭', strokes: ['M 12 30 L 12 70 L 88 70 L 88 30 L 12 30'] },
+    { id: 'triangle', icon: '🔺', name: 'a triangle', pt: 'um triângulo', label: '△', strokes: ['M 50 14 L 16 80 L 84 80 L 50 14'] },
+    { id: 'diamond', icon: '🔷', name: 'a diamond', pt: 'um losango', label: '◇', strokes: ['M 50 10 L 24 50 L 50 90 L 76 50 L 50 10'] },
+    { id: 'heart', icon: '❤️', name: 'a heart', pt: 'um coração', label: '♡', strokes: ['E 33 34 17 17 0 -205 L 50 84 E 67 34 17 17 25 -180'] },
+    { id: 'star', icon: '⭐', name: 'a star', pt: 'uma estrela', label: '☆', strokes: [trStarPath()] },
+    { id: 'house', icon: '🏠', name: 'a house', pt: 'uma casinha', label: '⌂', strokes: ['M 20 46 L 50 16 L 80 46 L 80 84 L 20 84 L 20 46'] },
+  ],
+  digits: [
+    { sym: '0', strokes: ['E 50 50 22 35 -90 -450'] },
+    { sym: '1', strokes: ['M 36 26 L 52 15 L 52 85'] },
+    { sym: '2', strokes: ['E 50 35 20 20 -160 30 L 28 85 L 74 85'] },
+    { sym: '3', strokes: ['E 50 32 19 17 -160 90 E 50 67 21 18 -90 160'] },
+    { sym: '4', strokes: ['M 60 15 L 24 62 L 78 62', 'M 60 15 L 60 85'] },
+    { sym: '5', strokes: ['M 33 15 L 32 46 E 49 62 21 22 -140 150', 'M 33 15 L 70 15'] },
+    { sym: '6', strokes: ['M 66 17 Q 34 26 29 64 E 50 64 21 21 180 -180'] },
+    { sym: '7', strokes: ['M 28 15 L 72 15 L 42 85'] },
+    { sym: '8', strokes: ['E 50 32 17 17 -30 -270 E 50 67 20 18 -90 270 E 50 32 17 17 90 -30'] },
+    { sym: '9', strokes: ['E 50 34 20 19 0 -360 L 70 85'] },
+  ],
+  upper: [
+    { sym: 'A', strokes: ['M 50 15 L 28 85', 'M 50 15 L 72 85', 'M 36 60 L 64 60'] },
+    { sym: 'B', strokes: ['M 30 15 L 30 85', 'M 30 15 L 50 15 E 50 32.5 18 17.5 -90 90 L 30 50 L 52 50 E 52 67.5 20 17.5 -90 90 L 30 85'] },
+    { sym: 'C', strokes: ['E 50 50 25 35 -40 -320'] },
+    { sym: 'D', strokes: ['M 30 15 L 30 85', 'M 30 15 L 40 15 E 40 50 32 35 -90 90 L 30 85'] },
+    { sym: 'E', strokes: ['M 30 15 L 30 85', 'M 30 15 L 70 15', 'M 30 50 L 62 50', 'M 30 85 L 70 85'] },
+    { sym: 'F', strokes: ['M 30 15 L 30 85', 'M 30 15 L 70 15', 'M 30 50 L 62 50'] },
+    { sym: 'G', strokes: ['E 50 50 25 35 -40 -360 L 52 50'] },
+    { sym: 'H', strokes: ['M 28 15 L 28 85', 'M 72 15 L 72 85', 'M 28 50 L 72 50'] },
+    { sym: 'I', strokes: ['M 50 15 L 50 85', 'M 34 15 L 66 15', 'M 34 85 L 66 85'] },
+    { sym: 'J', strokes: ['M 62 15 L 62 66 E 46 66 16 19 0 165', 'M 44 15 L 78 15'] },
+    { sym: 'K', strokes: ['M 30 15 L 30 85', 'M 70 15 L 31 53', 'M 31 53 L 72 85'] },
+    { sym: 'L', strokes: ['M 32 15 L 32 85 L 70 85'] },
+    { sym: 'M', strokes: ['M 24 15 L 24 85', 'M 24 15 L 50 62 L 76 15 L 76 85'] },
+    { sym: 'N', strokes: ['M 28 15 L 28 85', 'M 28 15 L 72 85 L 72 15'] },
+    { sym: 'O', strokes: ['E 50 50 25 35 -90 -450'] },
+    { sym: 'P', strokes: ['M 30 15 L 30 85', 'M 30 15 L 50 15 E 50 33 19 18 -90 90 L 30 51'] },
+    { sym: 'Q', strokes: ['E 50 50 25 35 -90 -450', 'M 56 66 L 76 90'] },
+    { sym: 'R', strokes: ['M 30 15 L 30 85', 'M 30 15 L 50 15 E 50 33 19 18 -90 90 L 30 51', 'M 47 51 L 72 85'] },
+    { sym: 'S', strokes: ['E 50 32.5 21 17.5 -25 -270 E 50 67.5 22 17.5 -90 155'] },
+    { sym: 'T', strokes: ['M 24 15 L 76 15', 'M 50 15 L 50 85'] },
+    { sym: 'U', strokes: ['M 28 15 L 28 62 E 50 62 22 23 180 0 L 72 15'] },
+    { sym: 'V', strokes: ['M 24 15 L 50 85 L 76 15'] },
+    { sym: 'W', strokes: ['M 16 15 L 32 85 L 50 38 L 68 85 L 84 15'] },
+    { sym: 'X', strokes: ['M 28 15 L 72 85', 'M 72 15 L 28 85'] },
+    { sym: 'Y', strokes: ['M 28 15 L 50 50', 'M 72 15 L 50 50 L 50 85'] },
+    { sym: 'Z', strokes: ['M 28 15 L 72 15 L 28 85 L 72 85'] },
+  ],
+  lower: [
+    { sym: 'a', strokes: ['E 50 57 15 15 -40 -400', 'M 65 42 L 65 72'] },
+    { sym: 'b', strokes: ['M 35 12 L 35 72', 'E 50 57 15 15 180 540'] },
+    { sym: 'c', strokes: ['E 50 57 15 15 -40 -320'] },
+    { sym: 'd', strokes: ['E 50 57 15 15 -40 -400', 'M 65 12 L 65 72'] },
+    { sym: 'e', strokes: ['M 36 57 L 65 57 E 50 57 15 15 0 -320'] },
+    { sym: 'f', strokes: ['E 56 24 10 12 -30 -180 L 46 72', 'M 34 42 L 60 42'] },
+    { sym: 'g', strokes: ['E 50 57 15 15 -40 -400', 'M 65 42 L 65 82 E 53 82 12 10 0 160'] },
+    { sym: 'h', strokes: ['M 35 12 L 35 72', 'M 35 56 E 50 56 15 14 180 360 L 65 72'] },
+    { sym: 'i', strokes: ['M 50 42 L 50 72', 'D 50 28'] },
+    { sym: 'j', strokes: ['M 56 42 L 56 82 E 46 82 10 10 0 160', 'D 56 28'] },
+    { sym: 'k', strokes: ['M 35 12 L 35 72', 'M 63 42 L 36 58 L 65 72'] },
+    { sym: 'l', strokes: ['M 50 12 L 50 72'] },
+    { sym: 'm', strokes: ['M 28 42 L 28 72', 'M 28 54 E 39 54 11 12 180 360 L 50 72', 'M 50 54 E 61 54 11 12 180 360 L 72 72'] },
+    { sym: 'n', strokes: ['M 35 42 L 35 72', 'M 35 55 E 50 55 15 13 180 360 L 65 72'] },
+    { sym: 'o', strokes: ['E 50 57 15 15 -90 -450'] },
+    { sym: 'p', strokes: ['M 35 42 L 35 92', 'E 50 57 15 15 180 540'] },
+    { sym: 'q', strokes: ['E 50 57 15 15 -40 -400', 'M 65 42 L 65 92'] },
+    { sym: 'r', strokes: ['M 38 42 L 38 72', 'M 38 56 E 52 56 14 14 180 315'] },
+    { sym: 's', strokes: ['E 50 49.5 12 7.5 -20 -270 E 50 64.5 13 7.5 -90 155'] },
+    { sym: 't', strokes: ['M 48 20 L 48 66 E 56 66 8 6 180 10', 'M 36 42 L 62 42'] },
+    { sym: 'u', strokes: ['M 35 42 L 35 60 E 50 60 15 12 180 0 L 65 42', 'M 65 42 L 65 72'] },
+    { sym: 'v', strokes: ['M 33 42 L 50 72 L 67 42'] },
+    { sym: 'w', strokes: ['M 24 42 L 36 72 L 50 50 L 64 72 L 76 42'] },
+    { sym: 'x', strokes: ['M 35 42 L 65 72', 'M 65 42 L 35 72'] },
+    { sym: 'y', strokes: ['M 34 42 L 50 72', 'M 66 42 L 40 92'] },
+    { sym: 'z', strokes: ['M 35 42 L 65 42 L 35 72 L 65 72'] },
+  ],
+};
+
+/** Handwriting guide lines per pool: [y, style] (solid / dashed / faint). */
+const TR_GUIDES = {
+  digits: [[15, 'solid'], [50, 'dash'], [85, 'solid']],
+  upper: [[15, 'solid'], [50, 'dash'], [85, 'solid']],
+  lower: [[12, 'faint'], [42, 'dash'], [72, 'solid'], [92, 'faint']],
+};
+
+/**
+ * State of the figure being traced.
+ * @type {{fig: object, pool: string, strokes: Array<{pts: number[][], len: number, dot: boolean}>, guides: Array<[number, string]>,
+ *   si: number, prog: number, tol: number, ink: string, buddy: string, goal: string,
+ *   board: HTMLElement, guide: SVGElement, top: SVGElement, inkCv: HTMLCanvasElement, strayCv: HTMLCanvasElement,
+ *   inkSegs: number[][], pointerId: number|null, pointerType: string|null, last: number[]|null,
+ *   offLen: number, missed: boolean, done: boolean, noteAt: number, lastOops: number,
+ *   demo: {raf: number, t0: number}|null, ro: ResizeObserver|null}|null}
+ */
+let trState = null;
+
+/** Last time (ms) an Apple Pencil was seen on or above the board — drives palm rejection. */
+let trPenAt = -Infinity;
+
+/** Figures traced recently this session, so the same one doesn't come right back. */
+let trRecent = [];
+
+/** Parses one stroke of the mini path language into a raw polyline (or a dot). */
+function trParse(d) {
+  const tk = d.trim().split(/[\s,]+/);
+  const pts = [];
+  let i = 0, cur = null;
+  const num = () => parseFloat(tk[i++]);
+  while (i < tk.length) {
+    const c = tk[i++];
+    if (c === 'D') return { dot: true, raw: [[num(), num()]] };
+    if (c === 'M' || c === 'L') {
+      cur = [num(), num()];
+      pts.push(cur);
+    } else if (c === 'Q') {
+      const cx = num(), cy = num(), x = num(), y = num();
+      const [x0, y0] = cur;
+      for (let s = 1; s <= 20; s++) {
+        const t = s / 20, u = 1 - t;
+        pts.push([u * u * x0 + 2 * u * t * cx + t * t * x, u * u * y0 + 2 * u * t * cy + t * t * y]);
+      }
+      cur = [x, y];
+    } else if (c === 'E') {
+      const cx = num(), cy = num(), rx = num(), ry = num(), a0 = num(), a1 = num();
+      const n = Math.max(8, Math.ceil(Math.abs(a1 - a0) / 4));
+      for (let s = 0; s <= n; s++) {
+        const a = (a0 + (a1 - a0) * s / n) * Math.PI / 180;
+        pts.push([cx + rx * Math.cos(a), cy + ry * Math.sin(a)]);
+      }
+      cur = pts[pts.length - 1];
+    }
+  }
+  return { dot: false, raw: pts };
+}
+
+/** Resamples a polyline to points exactly 1 board unit apart (so index = distance). */
+function trResample(raw) {
+  const out = [raw[0].slice()];
+  let carry = 0;
+  for (let i = 1; i < raw.length; i++) {
+    const [ax, ay] = raw[i - 1], [bx, by] = raw[i];
+    const seg = Math.hypot(bx - ax, by - ay);
+    if (seg < 1e-6) continue;
+    let pos = 1 - carry;
+    while (pos <= seg) {
+      const t = pos / seg;
+      out.push([ax + (bx - ax) * t, ay + (by - ay) * t]);
+      pos += 1;
+    }
+    carry = seg - (pos - 1);
+  }
+  const last = raw[raw.length - 1], lp = out[out.length - 1];
+  if (Math.hypot(last[0] - lp[0], last[1] - lp[1]) > 0.3) out.push(last.slice());
+  return out;
+}
+
+/**
+ * Little letters are drawn on full handwriting lines (ascender to
+ * descender), which would leave an "a" tiny. Each one is zoomed (up to
+ * 1.8×) so its own ink fills the board; its guide lines zoom with it.
+ * Everything else is already drawn at board size.
+ * @returns {{s: number, cx: number, cy: number}} uniform zoom about (cx, cy) → board center
+ */
+function trFit(pool, parsed) {
+  if (pool !== 'lower') return { s: 1, cx: 50, cy: 50 };
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  parsed.forEach(p => p.raw.forEach(([x, y]) => {
+    x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+  }));
+  const s = Math.min(1.8, 72 / Math.max(1, y1 - y0), 76 / Math.max(1, x1 - x0));
+  return { s, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 };
+}
+
+/** Compiles a figure's stroke strings into resampled strokes (zoomed to fit), plus its guide lines. */
+function trCompile(fig, pool) {
+  const parsed = fig.strokes.map(trParse);
+  const f = trFit(pool, parsed);
+  const map = ([x, y]) => [50 + (x - f.cx) * f.s, 50 + (y - f.cy) * f.s];
+  const strokes = parsed.map(p => {
+    const raw = p.raw.map(map);
+    const pts = p.dot ? raw : trResample(raw);
+    return { pts, len: pts.length - 1, dot: p.dot };
+  });
+  const guides = (TR_GUIDES[pool] || [])
+    .map(([y, style]) => [50 + (y - f.cy) * f.s, style])
+    .filter(([y]) => y > 1 && y < 99);
+  return { strokes, guides };
+}
+
+/** Every figure, flattened, tagged with its pool. */
+function trAllFigures() {
+  const all = [];
+  Object.keys(TR_FIGURES).forEach(pool => TR_FIGURES[pool].forEach(f => all.push({ pool, fig: f })));
+  return all;
+}
+
+/** The figure's id (unique across pools). */
+function trId(pool, fig) { return fig.id || `${pool}:${fig.sym}`; }
+
+/** "the letter A" / "a letra A", "a zigzag" / "um zigue-zague", … */
+function trName(pool, fig) {
+  const pt = lang === 'pt';
+  switch (pool) {
+    case 'digits': return pt ? `o número ${fig.sym}` : `the number ${fig.sym}`;
+    case 'upper': return pt ? `a letra ${fig.sym}` : `the letter ${fig.sym}`;
+    case 'lower': return pt ? `a letrinha ${fig.sym.toUpperCase()}` : `the little letter ${fig.sym.toUpperCase()}`;
+    default: return pt ? fig.pt : fig.name;
+  }
+}
+
+/** What the prompt shows big: the character itself, or the shape's emoji. */
+function trShown(pool, fig) { return fig.sym || fig.icon; }
+
+/** A short label for the progress log. */
+function trLabel(pool, fig) { return fig.sym || (lang === 'pt' ? fig.pt : fig.name); }
+
+/** Points → SVG path data. */
+function trD(pts) {
+  return 'M ' + pts.map(p => `${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' L ');
+}
+
+/** Speaks the prompt again (speaker button / Space). */
+function trSayPrompt() {
+  const st = trState;
+  if (!st) return;
+  Audio_.speak(t('trSay').replace('%s', trName(st.pool, st.fig)));
+}
+
+/** Renders the prompt line ("✏️ Trace the letter A! 🔊"). */
+function trRenderPrompt() {
+  const st = trState;
+  promptEmoji.textContent = '';
+  // "Trace the letter [A]!" — the character (or the shape's emoji) stands out
+  const name = trName(st.pool, st.fig);
+  const hl = `<span class="prompt-highlight tr-shown" style="background:${st.ink}">${trShown(st.pool, st.fig)}</span>`;
+  const label = st.fig.sym ? name.replace(new RegExp(st.fig.sym + '$', 'i'), hl) : `${name} ${hl}`;
+  promptText.innerHTML = `<span class="farm-prompt-emoji">✏️</span> ${t('trPrompt').replace('%s', label)} <button class="farm-say" aria-label="say again">🔊</button>`;
+  promptText.querySelector('.farm-say').addEventListener('click', trSayPrompt);
+  const tools = extraArea.querySelectorAll('.tr-tool-label');
+  if (tools.length === 3) {
+    tools[0].textContent = t('trHear');
+    tools[1].textContent = t('trShowMe');
+    tools[2].textContent = t('trStartOver');
+  }
+  setKeyHint(t('trHint'));
+}
+
+/** Switching language mid-figure re-labels it instead of starting over. */
+function trRelabel() {
+  if (!trState) return;
+  trRenderPrompt();
+  if (!trState.done) trSayPrompt();
+}
+
+/** Stops the demo and observers (called from goHome and before each round). */
+function trEndSession() {
+  const st = trState;
+  if (st) {
+    trStopDemo();
+    if (st.ro) st.ro.disconnect();
+  }
+  trState = null;
+}
+
+/**
+ * Finds a seed whose first draw picks a figure not traced recently.
+ * @returns {number} the seed to build the round from
+ */
+function trPick(level, rngSeed, retry) {
+  const pool = TR_LEVELS[level].pool;
+  const figs = TR_FIGURES[pool];
+  // Re-roll the seed until it lands on a figure not traced recently. The
+  // final seed is written back into currentRoundMeta so a replayed mistake
+  // lands on the same figure directly (a retry never re-rolls).
+  let seed = rngSeed >>> 0;
+  for (let tries = 0; tries < 30; tries++) {
+    const idx = Math.floor(mulberry32(seed)() * figs.length);
+    if (retry || !trRecent.includes(trId(pool, figs[idx]))) break;
+    seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff;
+  }
+  return seed;
+}
+
+/**
+ * Sets up a Trace round: one figure to trace with Apple Pencil (or a finger
+ * or mouse). Runs synchronously inside nextRound()'s seeded window.
+ */
+function traceRound() {
+  trEndSession();
+  if (stars === 0 && !(currentRoundMeta && currentRoundMeta.retryId)) trRecent = [];
+  const level = Math.min(getLevel('trace'), TR_LEVELS.length - 1);
+  const cfg = TR_LEVELS[level];
+  const hard = stars >= 3;
+  const retry = !!(currentRoundMeta && currentRoundMeta.retryId);
+  const seed = trPick(level, currentRoundMeta ? currentRoundMeta.seed : Math.floor(Math.random() * 0x7fffffff), retry);
+  if (currentRoundMeta) currentRoundMeta.seed = seed;
+  const rng = mulberry32(seed);
+  const figs = TR_FIGURES[cfg.pool];
+  const fig = figs[Math.floor(rng() * figs.length)];
+  const [buddy, goal] = TR_BUDDIES[Math.floor(rng() * TR_BUDDIES.length)];
+  const ink = TR_INKS[Math.floor(rng() * TR_INKS.length)];
+  trRecent.push(trId(cfg.pool, fig));
+  if (trRecent.length > Math.max(1, Math.floor(figs.length / 2))) trRecent.shift();
+
+  const tol = cfg.tol * (hard ? 0.8 : 1);
+  const { strokes, guides } = trCompile(fig, cfg.pool);
+
+  extraArea.innerHTML = `
+    <div class="tr-frame">
+      <div class="tr-board" id="tr-board" style="--tr-ink:${ink}">
+        <svg class="tr-guide" viewBox="0 0 100 100" aria-hidden="true"></svg>
+        <canvas class="tr-ink"></canvas>
+        <canvas class="tr-stray"></canvas>
+        <svg class="tr-top" viewBox="0 0 100 100" aria-hidden="true"></svg>
+      </div>
+    </div>
+    <div class="tr-tools">
+      <button class="tr-tool" data-act="say">🔊 <span class="tr-tool-label"></span> ${keycapHTML('Space', 'small')}</button>
+      <button class="tr-tool" data-act="show">👀 <span class="tr-tool-label"></span> ${keycapHTML('H', 'small')}</button>
+      <button class="tr-tool" data-act="clear">🧽 <span class="tr-tool-label"></span> ${keycapHTML('⌫', 'small')}</button>
+    </div>`;
+  const board = extraArea.querySelector('#tr-board');
+  trState = {
+    fig, pool: cfg.pool, strokes, guides, si: 0, prog: 0, tol, ink, buddy, goal,
+    board, guide: board.querySelector('.tr-guide'), top: board.querySelector('.tr-top'),
+    inkCv: board.querySelector('.tr-ink'), strayCv: board.querySelector('.tr-stray'),
+    inkSegs: [], pointerId: null, pointerType: null, last: null,
+    offLen: 0, missed: false, done: false, noteAt: 0, lastOops: 0, demo: null, ro: null,
+  };
+  const st = trState;
+
+  trDrawGuide();
+  trDrawTop();
+  trResize();
+  if (typeof ResizeObserver === 'function') {
+    st.ro = new ResizeObserver(() => { if (trState === st) trResize(); });
+    st.ro.observe(board);
+  }
+
+  board.addEventListener('pointerdown', trDown);
+  board.addEventListener('pointermove', trMove);
+  board.addEventListener('pointerup', trUp);
+  board.addEventListener('pointercancel', trUp);
+  board.addEventListener('pointerleave', () => trHover(null));
+  // Belt and braces for iOS: never let a touch on the board scroll, zoom or select.
+  board.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
+  board.addEventListener('contextmenu', e => e.preventDefault());
+
+  extraArea.querySelectorAll('.tr-tool').forEach(btn => btn.addEventListener('click', () => {
+    const act = btn.dataset.act;
+    if (act === 'say') trSayPrompt();
+    else if (act === 'show') trShowMe();
+    else if (act === 'clear') trStartOver();
+  }));
+
+  choicesEl.className = 'choices';
+  choicesEl.innerHTML = '';
+  trRenderPrompt();
+  setTimeout(() => {
+    if (trState === st && currentGame === 'trace') {
+      Audio_.speak(t('trStart').replace('%s', trName(st.pool, st.fig)));
+    }
+  }, 300);
+}
+
+/** Draws the chalkboard: handwriting lines, roads, color fills, stroke numbers. */
+function trDrawGuide() {
+  const st = trState;
+  const w = st.tol * 1.75;
+  let g = '';
+  st.guides.forEach(([y, style]) => {
+    g += `<line class="tr-line tr-line-${style}" x1="3" x2="97" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}"/>`;
+  });
+  st.strokes.forEach((s, i) => {
+    if (s.dot) {
+      const [x, y] = s.pts[0];
+      g += `<circle class="tr-road" cx="${x}" cy="${y}" r="${(w / 2).toFixed(1)}"/>`;
+      g += `<circle class="tr-fill" id="tr-fill-${i}" cx="${x}" cy="${y}" r="${(w * 0.32).toFixed(1)}" style="opacity:0"/>`;
+      return;
+    }
+    const d = trD(s.pts);
+    g += `<path class="tr-road" d="${d}" stroke-width="${w.toFixed(1)}"/>`;
+  });
+  st.strokes.forEach((s, i) => {
+    if (s.dot) return;
+    const d = trD(s.pts);
+    g += `<path class="tr-center" d="${d}"/>`;
+    g += `<path class="tr-fill" id="tr-fill-${i}" d="${d}" stroke-width="${(w * 0.62).toFixed(1)}" stroke-dasharray="${s.len + 1} ${s.len + 2}" stroke-dashoffset="${s.len + 1}"/>`;
+  });
+  st.guide.innerHTML = g;
+}
+
+/** Draws the live layer: arrows on the current stroke, start dots, treat, buddy. */
+function trDrawTop() {
+  const st = trState;
+  let g = '<g class="tr-arrows"></g>';
+  // Little numbered dots on the strokes still to come, so the order is visible
+  st.strokes.forEach((s, i) => {
+    if (i <= st.si) return;
+    const [x, y] = s.pts[0];
+    g += `<g class="tr-later"><circle cx="${x}" cy="${y}" r="3.6"/><text x="${x}" y="${y}">${i + 1}</text></g>`;
+  });
+  if (st.si < st.strokes.length) {
+    const s = st.strokes[st.si];
+    const [x, y] = s.pts[0];
+    const r = Math.max(4.2, st.tol * 0.55);
+    g += `<g class="tr-start"><circle class="tr-start-ring" cx="${x}" cy="${y}" r="${r}"/>` +
+      `<circle class="tr-start-dot" cx="${x}" cy="${y}" r="${r}"/>` +
+      (st.strokes.length > 1 ? `<text x="${x}" y="${y}" font-size="${(r * 1.2).toFixed(1)}">${st.si + 1}</text>` : '') + '</g>';
+    if (!s.dot) {
+      const [gx, gy] = s.pts[s.len];
+      g += `<text class="tr-goal" x="${gx.toFixed(1)}" y="${gy.toFixed(1)}">${st.goal}</text>`;
+    }
+  }
+  g += `<g class="tr-demo"></g>`;
+  g += `<circle class="tr-hover" r="2.2" cx="-10" cy="-10"/>`;
+  g += `<text class="tr-buddy" x="0" y="0">${st.buddy}</text>`;
+  st.top.innerHTML = g;
+  trDrawArrows();
+  trMoveBuddy();
+}
+
+/** Direction chevrons along the still-untraced part of the current stroke. */
+function trDrawArrows() {
+  const st = trState;
+  const grp = st.top.querySelector('.tr-arrows');
+  if (!grp) return;
+  let g = '';
+  const s = st.strokes[st.si];
+  if (s && !s.dot) {
+    const gap = 13;
+    for (let k = Math.max(st.prog + 6, 7); k < s.len - 5; k += gap) {
+      const a = s.pts[k - 1], b = s.pts[k + 1];
+      const ang = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI;
+      g += `<path class="tr-arrow" d="M -1.4 -2 L 1.2 0 L -1.4 2" transform="translate(${s.pts[k][0].toFixed(1)} ${s.pts[k][1].toFixed(1)}) rotate(${ang.toFixed(0)})"/>`;
+    }
+  }
+  grp.innerHTML = g;
+}
+
+/** Puts the buddy at the frontier of the current stroke (perched just above it). */
+function trMoveBuddy(x, y) {
+  const st = trState;
+  const el = st.top.querySelector('.tr-buddy');
+  if (!el) return;
+  if (x === undefined) {
+    const s = st.strokes[Math.min(st.si, st.strokes.length - 1)];
+    const p = st.si < st.strokes.length ? s.pts[Math.min(st.prog, s.len)] : s.pts[s.len];
+    [x, y] = p;
+  }
+  el.setAttribute('transform', `translate(${x.toFixed(1)} ${Math.max(6, y - 8).toFixed(1)})`);
+}
+
+/** Sizes the ink canvases to the board (crisp on Retina) and redraws the ink. */
+function trResize() {
+  const st = trState;
+  if (!st) return;
+  const r = st.board.getBoundingClientRect();
+  if (!r.width) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 3);
+  [st.inkCv, st.strayCv].forEach(cv => {
+    cv.width = Math.round(r.width * dpr);
+    cv.height = Math.round(r.height * dpr);
+    const ctx = cv.getContext('2d');
+    ctx.setTransform(cv.width / 100, 0, 0, cv.height / 100, 0, 0);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+  });
+  const ctx = st.inkCv.getContext('2d');
+  ctx.strokeStyle = st.ink;
+  st.inkSegs.forEach(sg => trInkSeg(ctx, sg));
+}
+
+/** Strokes one ink segment [x0, y0, x1, y1, width] (board units). */
+function trInkSeg(ctx, sg) {
+  ctx.lineWidth = sg[4];
+  ctx.beginPath();
+  ctx.moveTo(sg[0], sg[1]);
+  ctx.lineTo(sg[2], sg[3]);
+  ctx.stroke();
+}
+
+/** Pointer position in board units (0-100). */
+function trToBoard(e) {
+  const r = trState.board.getBoundingClientRect();
+  return [(e.clientX - r.left) / r.width * 100, (e.clientY - r.top) / r.height * 100];
+}
+
+/** Ink width (board units) for an event: Apple Pencil pressure makes it thicker. */
+function trWidth(e) {
+  const base = trState.tol * 0.5;
+  if (e.pointerType !== 'pen') return base;
+  const p = e.pressure > 0 ? e.pressure : 0.5;
+  return base * (0.55 + Math.min(1, p) * 0.9);
+}
+
+/**
+ * Palm rejection: is this pointer allowed to draw? The Pencil always is.
+ * A finger is ignored for a while after the Pencil was last seen, and a
+ * very wide contact (a resting palm) is always ignored.
+ */
+function trAccepts(e) {
+  if (e.pointerType === 'pen') { trPenAt = performance.now(); return true; }
+  if (e.pointerType === 'touch') {
+    if (performance.now() - trPenAt < TR_PALM_MS) return false;
+    if ((e.width || 0) > 60 && (e.height || 0) > 60) return false;
+  }
+  return true;
+}
+
+/** Shows (or hides, with null) the hover ring where a hovering Pencil points. */
+function trHover(p) {
+  const st = trState;
+  if (!st) return;
+  const ring = st.top.querySelector('.tr-hover');
+  if (!ring) return;
+  ring.setAttribute('cx', p ? p[0].toFixed(1) : -10);
+  ring.setAttribute('cy', p ? p[1].toFixed(1) : -10);
+}
+
+/** @param {PointerEvent} e */
+function trDown(e) {
+  const st = trState;
+  if (!st || st.done || inputLocked) return;
+  e.preventDefault();
+  if (!trAccepts(e)) return;
+  if (st.pointerId !== null) {
+    // The Pencil beats a palm or finger that got there first
+    if (e.pointerType === 'pen' && st.pointerType !== 'pen') trLift();
+    else return;
+  }
+  trStopDemo();
+  trHover(null);
+  st.pointerId = e.pointerId;
+  st.pointerType = e.pointerType;
+  st.offLen = 0;
+  try { st.board.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
+  const p = trToBoard(e);
+  st.last = p;
+  trTrack(p, p, trWidth(e));
+}
+
+/** @param {PointerEvent} e */
+function trMove(e) {
+  const st = trState;
+  if (!st) return;
+  if (e.pointerType === 'pen') trPenAt = performance.now();
+  if (e.pointerId !== st.pointerId) {
+    // A hovering Pencil (no contact) gets a little ring showing where it'll land
+    if (e.pointerType === 'pen' && st.pointerId === null && !st.done) trHover(trToBoard(e));
+    return;
+  }
+  e.preventDefault();
+  let evs = (typeof e.getCoalescedEvents === 'function') ? e.getCoalescedEvents() : null;
+  if (!evs || !evs.length) evs = [e];
+  for (const ce of evs) {
+    if (!trState || trState !== st || st.pointerId === null) return;
+    const p = trToBoard(ce);
+    trTrack(st.last, p, trWidth(ce));
+    st.last = p;
+  }
+}
+
+/** @param {PointerEvent} e */
+function trUp(e) {
+  const st = trState;
+  if (!st || e.pointerId !== st.pointerId) return;
+  trLift();
+}
+
+/** The pen/finger left the board: maybe an "oops", and the stray ink fades away. */
+function trLift() {
+  const st = trState;
+  if (!st) return;
+  try { if (st.pointerId !== null) st.board.releasePointerCapture(st.pointerId); } catch (_) { /* ignore */ }
+  st.pointerId = null;
+  st.pointerType = null;
+  st.last = null;
+  const strayed = st.offLen > TR_OOPS_LEN;
+  st.offLen = 0;
+  // Stray ink fades, then the layer is wiped clean
+  const cv = st.strayCv;
+  cv.classList.add('tr-fade');
+  setTimeout(() => {
+    if (trState !== st) return;
+    cv.getContext('2d').clearRect(0, 0, 100, 100);
+    cv.classList.remove('tr-fade');
+  }, 650);
+  if (strayed && !st.done) trOops();
+}
+
+/** Lots of ink far off the road: a gentle nudge back to the buddy. */
+function trOops() {
+  const st = trState;
+  if (!st.missed) {
+    st.missed = true;
+    resetStreak();
+  }
+  const now = performance.now();
+  if (now - st.lastOops < 4000) return;
+  st.lastOops = now;
+  Audio_.melody([[392, 1], [330, 1.6]], 0.12);
+  const ring = st.top.querySelector('.tr-start');
+  if (ring) { ring.classList.remove('tr-nudge'); void ring.getBBox(); ring.classList.add('tr-nudge'); }
+  const msgs = t('trOops');
+  setTimeout(() => {
+    if (trState === st && !st.done) Audio_.speak(msgs[Math.floor(Math.random() * msgs.length)]);
+  }, 350);
+}
+
+/**
+ * Follows the pen from a to b in ≤1-unit steps: advances the current
+ * stroke's frontier, inks the path (on-road ink stays, stray ink fades), and
+ * finishes strokes as their ends are reached.
+ */
+function trTrack(a, b, width) {
+  const st = trState;
+  const dist = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const n = Math.max(1, Math.ceil(dist));
+  let onRoad = true;
+  let prev = a;
+  for (let k = 1; k <= n; k++) {
+    const q = [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n];
+    trAdvance(q, prev);
+    prev = q;
+    if (!trState || trState !== st) return;
+    if (trRoadDist(q) > st.tol * 1.6) onRoad = false;
+  }
+  if (!onRoad) st.offLen += Math.max(dist, 0.5);
+  const seg = [a[0], a[1], b[0], b[1], width];
+  if (onRoad) {
+    st.inkSegs.push(seg);
+    const ctx = st.inkCv.getContext('2d');
+    ctx.strokeStyle = st.ink;
+    trInkSeg(ctx, seg);
+  } else {
+    const ctx = st.strayCv.getContext('2d');
+    ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+    trInkSeg(ctx, seg);
+  }
+}
+
+/** Distance from q to the nearest point on any stroke of the figure. */
+function trRoadDist(q) {
+  let best = Infinity;
+  for (const s of trState.strokes) {
+    for (let j = 0; j < s.pts.length; j += 2) {
+      const d = Math.hypot(s.pts[j][0] - q[0], s.pts[j][1] - q[1]);
+      if (d < best) best = d;
+    }
+    const e = s.pts[s.pts.length - 1];
+    best = Math.min(best, Math.hypot(e[0] - q[0], e[1] - q[1]));
+  }
+  return best;
+}
+
+/**
+ * Moves the current stroke's frontier forward if the pen (at q, coming from
+ * prev) is near it AND heading the right way. The frontier only reaches a
+ * few units past the point of the path nearest the pen, so it can't be
+ * dragged along from a distance, and moving backwards never counts.
+ */
+function trAdvance(q, prev) {
+  const st = trState;
+  if (st.done || st.si >= st.strokes.length) return;
+  const s = st.strokes[st.si];
+  if (s.dot) {
+    if (Math.hypot(s.pts[0][0] - q[0], s.pts[0][1] - q[1]) <= st.tol * 1.3) trStrokeDone();
+    return;
+  }
+  let near = -1, nearD = Infinity, best = -1;
+  const lim = Math.min(s.len, st.prog + TR_LOOKAHEAD);
+  for (let j = st.prog; j <= lim; j++) {
+    const d = Math.hypot(s.pts[j][0] - q[0], s.pts[j][1] - q[1]);
+    if (d < nearD) { nearD = d; near = j; }
+    if (d <= st.tol) best = j;
+  }
+  // Must be on the road near the frontier (the look-ahead window)…
+  if (nearD > st.tol) return;
+  // …and moving along the stroke's direction (a pen that's just touched down may start anywhere)
+  if (prev) {
+    const mx = q[0] - prev[0], my = q[1] - prev[1];
+    if (Math.hypot(mx, my) > 0.05) {
+      const ta = s.pts[Math.max(0, near - 2)], tb = s.pts[Math.min(s.len, near + 2)];
+      if (mx * (tb[0] - ta[0]) + my * (tb[1] - ta[1]) < 0) return;
+    }
+  }
+  const target = Math.min(best, near + 3);
+  if (target <= st.prog) return;
+  st.prog = target;
+  const fill = st.guide.querySelector(`#tr-fill-${st.si}`);
+  if (fill) fill.setAttribute('stroke-dashoffset', (s.len + 1 - st.prog).toFixed(1));
+  const start = st.top.querySelector('.tr-start');
+  if (start) start.classList.add('tr-going');
+  // A note every few units: the tracing plays a little rising tune
+  const step = Math.max(10, s.len / 8);
+  if (st.prog - st.noteAt >= step) {
+    st.noteAt = st.prog;
+    const ni = Math.min(TR_NOTES.length - 1, Math.floor(st.prog / s.len * TR_NOTES.length));
+    Audio_.melody([[TR_NOTES[ni], 1]], 0.09);
+  }
+  trMoveBuddy();
+  trDrawArrows();
+  if (st.prog >= s.len) trStrokeDone();
+}
+
+/** A stroke is finished: munch the treat, then on to the next stroke (or done!). */
+function trStrokeDone() {
+  const st = trState;
+  const s = st.strokes[st.si];
+  const fill = st.guide.querySelector(`#tr-fill-${st.si}`);
+  if (fill) {
+    if (s.dot) fill.style.opacity = '1';
+    else fill.setAttribute('stroke-dashoffset', '0');
+  }
+  const goal = st.top.querySelector('.tr-goal');
+  const at = s.pts[s.len];
+  st.si++;
+  st.prog = 0;
+  st.noteAt = 0;
+  Audio_.pop(1800, 0.35);
+  Audio_.melody([[783.99, 1], [1046.5, 1.5]], 0.1);
+  if (st.si >= st.strokes.length) {
+    if (goal) goal.classList.add('tr-eaten');
+    trMoveBuddy(at[0], at[1]);
+    trComplete();
+    return;
+  }
+  trDrawTop();
+}
+
+/** The whole figure is traced: it glows, the buddy dances, a star is earned. */
+function trComplete() {
+  const st = trState;
+  st.done = true;
+  inputLocked = true;
+  trStopDemo();
+  trHover(null);
+  st.board.classList.add('tr-alive');
+  const start = st.top.querySelector('.tr-start');
+  if (start) start.remove();
+  st.top.querySelectorAll('.tr-arrows, .tr-later').forEach(el => el.remove());
+  const buddy = st.top.querySelector('.tr-buddy');
+  if (buddy) buddy.classList.add('tr-dance');
+
+  // Letters show off their picture word (A → 🍎)
+  let extra = '';
+  if (st.fig.sym && /[a-z]/i.test(st.fig.sym)) {
+    const L = st.fig.sym.toUpperCase();
+    const hint = LETTER_WORDS[L] || '';
+    const emoji = hint.split(' ')[0];
+    const word = hint.split(' ').slice(1).join(' ');
+    if (emoji) {
+      const pic = document.createElement('div');
+      pic.className = 'tr-pic';
+      pic.textContent = emoji;
+      st.board.appendChild(pic);
+    }
+    if (word && lang !== 'pt') extra = ` ${L} is for ${word}!`;
+  }
+
+  showCelebration();
+  Audio_.correct();
+  earnStar();
+  setTimeout(() => {
+    if (trState !== st) return;
+    Audio_.speak(t('trDone').replace('%s', trName(st.pool, st.fig)) + extra);
+  }, 450);
+  setTimeout(() => {
+    if (trState !== st || currentGame !== 'trace') return;
+    Audio_.celebration();
+    if (stars < MAX_STARS) {
+      setTimeout(() => {
+        if (trState !== st || currentGame !== 'trace') return;
+        inputLocked = false;
+        nextRound();
+      }, 1700);
+    }
+  }, 700);
+}
+
+/** Wipes the ink and starts this figure over from the first stroke. */
+function trStartOver() {
+  const st = trState;
+  if (!st || st.done) return;
+  Audio_.tap();
+  trStopDemo();
+  if (st.pointerId !== null) trLift();
+  st.si = 0;
+  st.prog = 0;
+  st.noteAt = 0;
+  st.inkSegs = [];
+  [st.inkCv, st.strayCv].forEach(cv => cv.getContext('2d').clearRect(0, 0, 100, 100));
+  trDrawGuide();
+  trDrawTop();
+}
+
+/** Stops a running "show me" demo. */
+function trStopDemo() {
+  const st = trState;
+  if (!st || !st.demo) return;
+  cancelAnimationFrame(st.demo.raf);
+  st.demo = null;
+  const g = st.top.querySelector('.tr-demo');
+  if (g) g.innerHTML = '';
+}
+
+/**
+ * "Show me": a ghost hand traces the rest of the figure (from the current
+ * frontier) slowly, leaving a dotted trail, so the child sees where to go
+ * and which way. Purely a demo — it never counts as tracing.
+ */
+function trShowMe() {
+  const st = trState;
+  if (!st || st.done) return;
+  trStopDemo();
+  Audio_.speak(t('trWatch'));
+  // Build the demo route: the rest of the current stroke, then each later one
+  const legs = [];
+  for (let i = st.si; i < st.strokes.length; i++) {
+    const s = st.strokes[i];
+    legs.push(s.pts.slice(i === st.si ? Math.min(st.prog, s.len) : 0));
+  }
+  const SPEED = 38;   // board units per second
+  const PAUSE = 0.45; // seconds between strokes
+  const times = legs.map(l => Math.max(0.35, (l.length - 1) / SPEED));
+  const g = st.top.querySelector('.tr-demo');
+  g.innerHTML = '';
+  const trails = legs.map(() => {
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('class', 'tr-demo-trail');
+    g.appendChild(p);
+    return p;
+  });
+  const hand = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+  hand.setAttribute('class', 'tr-demo-hand');
+  hand.textContent = '👆';
+  g.appendChild(hand);
+  st.demo = { raf: 0, t0: performance.now() };
+  const demo = st.demo;
+  const frame = now => {
+    if (trState !== st || st.demo !== demo) return;
+    let tt = (now - demo.t0) / 1000;
+    let li = 0;
+    while (li < legs.length && tt > times[li] + PAUSE) { tt -= times[li] + PAUSE; li++; }
+    if (li >= legs.length) {
+      hand.setAttribute('opacity', '0');
+      setTimeout(() => { if (trState === st && st.demo === demo) trStopDemo(); }, 900);
+      return;
+    }
+    const leg = legs[li];
+    const upto = Math.min(leg.length - 1, Math.floor(Math.min(1, tt / times[li]) * (leg.length - 1)));
+    trails[li].setAttribute('d', trD(leg.slice(0, upto + 1)));
+    const p = leg[upto];
+    hand.setAttribute('transform', `translate(${p[0].toFixed(1)} ${p[1].toFixed(1)})`);
+    demo.raf = requestAnimationFrame(frame);
+  };
+  demo.raf = requestAnimationFrame(frame);
+}
+
+/** Keypress in Trace: Space repeats the prompt, H shows how, Backspace starts over. */
+function handleTraceKey(key) {
+  if (key === ' ') trSayPrompt();
+  else if (key === 'h') trShowMe();
+  else if (key === 'backspace' || key === 'delete') trStartOver();
+}
+
+// ============================================
+// SCHOOL DAY — get ready for school (key D)
+// ============================================
+// Four levels, all choice-based (keys 1-4 or tap):
+//   1. Get Dressed   — a cartoon kid in pajamas; put on the named item.
+//                      The outfit is tied to the star count (shirt → pants →
+//                      socks → shoes → backpack), so a replayed mistake shows
+//                      exactly the outfit it was made with.
+//   2. Morning Steps — wake up → potty → … → school: what comes next?
+//   3. Pack Your Bag — what goes in the backpack? (silly distractors: a
+//                      bathtub, an elephant). At 3+ stars it sometimes flips
+//                      to "What stays home?".
+//   4. Weather Ready — sunny, rainy or snowy: pick what you need. A wrong
+//                      pick is tried on for a moment (shorts in the snow!)
+//                      with a 🥶/🥵/💦 reaction before coming back off.
+
+/** Cartoon outline color for the school drawings (matches the farm). */
+const SC_OL = '#4a2c1d';
+const SC_S = `stroke="${SC_OL}" stroke-width="2.5" stroke-linejoin="round"`;
+const SC_SKIN = '#f5c6a0';
+const SC_HAIR = '#6b3e1e';
+
+/**
+ * Everything the kid can wear. `emoji: null` items have no good emoji and are
+ * drawn from the kid's own SVG parts instead (scItemVisual). `pa` is the
+ * Portuguese name with its article; `pl` marks English plurals. `part` is the
+ * wardrobe slot the item fills.
+ * @type {Object<string, {emoji: string|null, en: string, pt: string, pa: string, pl?: boolean, part: string}>}
+ */
+const SC_ITEMS = {
+  shirt:      { emoji: '👕', en: 'shirt', pt: 'camiseta', pa: 'a camiseta', part: 'top' },
+  pants:      { emoji: '👖', en: 'pants', pt: 'calça', pa: 'a calça', pl: true, part: 'bottom' },
+  socks:      { emoji: '🧦', en: 'socks', pt: 'meias', pa: 'as meias', pl: true, part: 'socks' },
+  shoes:      { emoji: '👟', en: 'shoes', pt: 'tênis', pa: 'o tênis', pl: true, part: 'feet' },
+  backpack:   { emoji: '🎒', en: 'backpack', pt: 'mochila', pa: 'a mochila', part: 'backpack' },
+  mittens:    { emoji: '🧤', en: 'mittens', pt: 'luvas', pa: 'as luvas', pl: true, part: 'mittens' },
+  scarf:      { emoji: '🧣', en: 'scarf', pt: 'cachecol', pa: 'o cachecol', part: 'scarf' },
+  sunglasses: { emoji: '🕶️', en: 'sunglasses', pt: 'óculos de sol', pa: 'os óculos de sol', pl: true, part: 'glasses' },
+  sunhat:     { emoji: '👒', en: 'sun hat', pt: 'chapéu', pa: 'o chapéu', part: 'hat' },
+  shorts:     { emoji: '🩳', en: 'shorts', pt: 'bermuda', pa: 'a bermuda', pl: true, part: 'bottom' },
+  flipflops:  { emoji: '🩴', en: 'flip-flops', pt: 'chinelos', pa: 'os chinelos', pl: true, part: 'feet' },
+  umbrella:   { emoji: '☂️', en: 'umbrella', pt: 'guarda-chuva', pa: 'o guarda-chuva', part: 'umbrella' },
+  raincoat:   { emoji: null, en: 'raincoat', pt: 'capa de chuva', pa: 'a capa de chuva', part: 'top' },
+  rainboots:  { emoji: null, en: 'rain boots', pt: 'galochas', pa: 'as galochas', pl: true, part: 'feet' },
+  coat:       { emoji: '🧥', en: 'coat', pt: 'casaco', pa: 'o casaco', part: 'top' },
+  winterhat:  { emoji: null, en: 'winter hat', pt: 'gorro', pa: 'o gorro', part: 'hat' },
+  crown:      { emoji: '👑', en: 'crown', pt: 'coroa', pa: 'a coroa', part: 'hat' },
+};
+
+/** Level 1's dressing order — one item per star. */
+const SC_DRESS_STEPS = ['shirt', 'pants', 'socks', 'shoes', 'backpack'];
+
+/** Extra (wrong) choices for Level 1, mixed with the other dressing steps. */
+const SC_DRESS_EXTRAS = ['mittens', 'scarf', 'sunglasses', 'sunhat', 'crown', 'coat', 'flipflops'];
+
+/** Starting outfits: pajamas (Level 1) and the school outfit (Level 4). */
+const SC_PAJAMAS = { top: 'pj', bottom: 'pj', socks: false, feet: 'bare' };
+const SC_DRESSED = { top: 'shirt', bottom: 'jeans', socks: true, feet: 'sneakers' };
+
+/**
+ * The morning routine, in order. Distractors are always 3+ steps away from
+ * the answer, so families who brush before or after breakfast never see a
+ * "wrong" answer that is right in their house.
+ */
+const SC_ROUTINE = [
+  { emoji: '⏰', en: 'Wake up', pt: 'Acordar', did: 'We woke up.', ptDid: 'Acordamos.', now: 'Time to wake up!', ptNow: 'Hora de acordar!' },
+  { emoji: '🚽', en: 'Go potty', pt: 'Ir ao banheiro', did: 'We went potty.', ptDid: 'Fomos ao banheiro.', now: 'Time to go potty!', ptNow: 'Hora de ir ao banheiro!' },
+  { emoji: '🪥', en: 'Brush teeth', pt: 'Escovar os dentes', did: 'We brushed our teeth.', ptDid: 'Escovamos os dentes.', now: 'Time to brush our teeth!', ptNow: 'Hora de escovar os dentes!' },
+  { emoji: '👕', en: 'Get dressed', pt: 'Vestir a roupa', did: 'We got dressed.', ptDid: 'Vestimos a roupa.', now: 'Time to get dressed!', ptNow: 'Hora de vestir a roupa!' },
+  { emoji: '🥣', en: 'Eat breakfast', pt: 'Tomar café', did: 'We ate breakfast.', ptDid: 'Tomamos café da manhã.', now: 'Time to eat breakfast!', ptNow: 'Hora do café da manhã!' },
+  { emoji: '👟', en: 'Shoes on', pt: 'Calçar o tênis', did: 'We put on our shoes.', ptDid: 'Calçamos o tênis.', now: 'Time to put on our shoes!', ptNow: 'Hora de calçar o tênis!' },
+  { emoji: '🎒', en: 'Grab backpack', pt: 'Pegar a mochila', did: 'We grabbed our backpack.', ptDid: 'Pegamos a mochila.', now: 'Time to grab our backpack!', ptNow: 'Hora de pegar a mochila!' },
+  { emoji: '🚌', en: 'Ride to school', pt: 'Ir pra escola', did: 'We rode to school.', ptDid: 'Fomos pra escola.', now: 'Time to go to school!', ptNow: 'Hora de ir pra escola!' },
+  { emoji: '🏫', en: 'Hello, school!', pt: 'Oi, escola!', did: '', ptDid: '', now: 'We made it to school!', ptNow: 'Chegamos na escola!' },
+];
+
+/** Things that go in a school backpack. */
+const SC_SCHOOL_THINGS = [
+  { emoji: '📚', en: 'books', pt: 'livros' },
+  { emoji: '✏️', en: 'pencil', pt: 'lápis' },
+  { emoji: '🖍️', en: 'crayons', pt: 'giz de cera' },
+  { emoji: '📓', en: 'notebook', pt: 'caderno' },
+  { emoji: '🍎', en: 'apple', pt: 'maçã' },
+  { emoji: '🥪', en: 'sandwich', pt: 'sanduíche' },
+  { emoji: '🧃', en: 'juice box', pt: 'suquinho' },
+  { emoji: '✂️', en: 'scissors', pt: 'tesoura' },
+  { emoji: '📏', en: 'ruler', pt: 'régua' },
+  { emoji: '🍌', en: 'banana', pt: 'banana' },
+  { emoji: '🖌️', en: 'paintbrush', pt: 'pincel' },
+];
+
+/** Things that very much do NOT fit in a backpack. `a`/`pa` carry articles. */
+const SC_HOME_THINGS = [
+  { emoji: '🛁', en: 'bathtub', a: 'A bathtub', pt: 'banheira', pa: 'A banheira' },
+  { emoji: '🛏️', en: 'bed', a: 'A bed', pt: 'cama', pa: 'A cama' },
+  { emoji: '🚽', en: 'toilet', a: 'A toilet', pt: 'privada', pa: 'A privada' },
+  { emoji: '🛋️', en: 'couch', a: 'A couch', pt: 'sofá', pa: 'O sofá' },
+  { emoji: '🐘', en: 'elephant', a: 'An elephant', pt: 'elefante', pa: 'O elefante' },
+  { emoji: '🦒', en: 'giraffe', a: 'A giraffe', pt: 'girafa', pa: 'A girafa' },
+  { emoji: '🚗', en: 'car', a: 'A car', pt: 'carro', pa: 'O carro' },
+  { emoji: '🏠', en: 'house', a: 'A house', pt: 'casa', pa: 'A casa' },
+  { emoji: '🐄', en: 'cow', a: 'A cow', pt: 'vaca', pa: 'A vaca' },
+  { emoji: '🌳', en: 'tree', a: 'A tree', pt: 'árvore', pa: 'A árvore' },
+  { emoji: '📺', en: 'TV', a: 'A TV', pt: 'TV', pa: 'A TV' },
+];
+
+/**
+ * Weather for Level 4. `wrong` lists only clearly-wrong picks (no umbrella on
+ * a sunny day, no rain boots in snow — both are reasonable choices).
+ */
+const SC_WEATHER = [
+  {
+    id: 'sunny', emoji: '☀️', en: "It's sunny!", pt: 'Está fazendo sol!',
+    items: ['sunglasses', 'sunhat', 'shorts', 'flipflops'],
+    wrong: ['mittens', 'scarf', 'coat', 'winterhat', 'raincoat', 'rainboots'],
+    good: 'Perfect for the sun!', ptGood: 'Perfeito pro sol!',
+    bad: 'Phew! Too hot for that!', ptBad: 'Ufa! Muito calor pra isso!', react: '🥵',
+  },
+  {
+    id: 'rainy', emoji: '🌧️', en: "It's rainy!", pt: 'Está chovendo!',
+    items: ['umbrella', 'raincoat', 'rainboots'],
+    wrong: ['sunglasses', 'sunhat', 'mittens'],
+    good: 'Perfect for the rain!', ptGood: 'Perfeito pra chuva!',
+    bad: "Oh no! You'll get all wet!", ptBad: 'Ah não! Vai molhar tudo!', react: '💦',
+  },
+  {
+    id: 'snowy', emoji: '❄️', en: "It's snowy!", pt: 'Está nevando!',
+    items: ['mittens', 'scarf', 'coat', 'winterhat'],
+    wrong: ['sunhat', 'shorts', 'flipflops'],
+    good: 'Perfect for the snow!', ptGood: 'Perfeito pra neve!',
+    bad: 'Brrr! Too cold for that!', ptBad: 'Brrr! Muito frio pra isso!', react: '🥶',
+  },
+];
+
+/**
+ * Current School Day round. `onCorrect`/`onWrong` update the scene; `yay` is
+ * the line spoken on a correct answer.
+ * @type {null|{level: number, correctIdx: number, answered: boolean, say: string, prompt: string,
+ *   yay: string, desc: {label: string, emoji: string}, onCorrect: () => void, onWrong: (i: number) => string,
+ *   revertTimer?: number}}
+ */
+let schoolState = null;
+
+/** Backpack contents shown on Level 3 (display only — not part of the seeded round). */
+let scPacked = [];
+
+/** Capitalizes the first letter. */
+function scCap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+
+/** An outlined round-capped stroke (arms, sleeves, straps). */
+function scStroke(d, w, color) {
+  return `<path d="${d}" fill="none" stroke="${SC_OL}" stroke-width="${w + 5}" stroke-linecap="round"/>` +
+    `<path d="${d}" fill="none" stroke="${color}" stroke-width="${w}" stroke-linecap="round"/>`;
+}
+
+/** A five-point star path centered at (cx, cy). */
+function scStarPath(cx, cy, r) {
+  let d = '';
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r;
+    d += (i ? 'L' : 'M') + (cx + rr * Math.cos(a)).toFixed(1) + ' ' + (cy + rr * Math.sin(a)).toFixed(1);
+  }
+  return d + 'Z';
+}
+
+const SC_ARM = { l: 'M76 146 Q62 172 58 196', r: 'M124 146 Q138 172 142 196' };
+const SC_SHORT_SLEEVE = { l: 'M76 146 Q70 158 67 167', r: 'M124 146 Q130 158 133 167' };
+
+/** Torso + arms for a top ('pj' | 'shirt' | 'raincoat' | 'coat'). `bare` skips the skin. */
+function scTopSVG(top, bare = false) {
+  const looks = {
+    pj:       { c: '#b39ddb', torso: 'M72 140 Q100 132 128 140 L132 204 Q100 210 68 204 Z', long: true },
+    shirt:    { c: '#29b6f6', torso: 'M72 140 Q100 132 128 140 L132 204 Q100 210 68 204 Z', long: false },
+    raincoat: { c: '#ffd43b', torso: 'M70 140 Q100 132 130 140 L138 226 Q100 232 62 226 Z', long: true },
+    coat:     { c: '#ef5350', torso: 'M70 140 Q100 132 130 140 L136 220 Q100 226 64 220 Z', long: true },
+  };
+  const L = looks[top];
+  let s = '';
+  // Arms first (skin), then the torso, then sleeves on top
+  if (!bare) s += scStroke(SC_ARM.l, 12, SC_SKIN) + scStroke(SC_ARM.r, 12, SC_SKIN);
+  s += `<path d="${L.torso}" fill="${L.c}" ${SC_S}/>`;
+  if (top === 'pj') {
+    s += `<path d="${scStarPath(88, 162, 5)}" fill="#fff176"/><path d="${scStarPath(113, 178, 5)}" fill="#fff176"/>` +
+      `<path d="${scStarPath(92, 192, 4)}" fill="#fff176"/><circle cx="114" cy="155" r="2.5" fill="#fff"/><circle cx="80" cy="182" r="2.5" fill="#fff"/>`;
+  } else if (top === 'shirt') {
+    s += `<path d="${scStarPath(100, 170, 13)}" fill="#fff176" stroke="${SC_OL}" stroke-width="1.5" stroke-linejoin="round"/>`;
+  } else if (top === 'raincoat') {
+    s += `<path d="M100 141 L100 228" stroke="${SC_OL}" stroke-width="2"/>` +
+      [162, 184, 206].map(y => `<circle cx="108" cy="${y}" r="3.2" fill="#f08c00" stroke="${SC_OL}" stroke-width="1.5"/>`).join('') +
+      `<path d="M74 196 L90 196 L90 206 L74 206 Z" fill="#fcc419" stroke="${SC_OL}" stroke-width="1.5"/>`;
+  } else if (top === 'coat') {
+    s += [162, 184, 204].map(y => `<path d="M${69 - (y - 140) * 0.06} ${y} Q100 ${y + 5} ${131 + (y - 140) * 0.06} ${y}" fill="none" stroke="#c62828" stroke-width="2"/>`).join('') +
+      `<path d="M100 142 L100 222" stroke="${SC_OL}" stroke-width="2"/>` +
+      `<ellipse cx="100" cy="139" rx="24" ry="7" fill="#fff" ${SC_S}/>`;
+  }
+  if (top === 'pj' || top === 'shirt') s += `<path d="M89 137 Q100 146 111 137" fill="none" stroke="${SC_OL}" stroke-width="2" stroke-linecap="round"/>`;
+  const sleeve = L.long ? SC_ARM : SC_SHORT_SLEEVE;
+  s += scStroke(sleeve.l, L.long ? 15 : 18, L.c) + scStroke(sleeve.r, L.long ? 15 : 18, L.c);
+  if (top === 'coat') s += scStroke('M60 186 L59 192', 15, '#fff') + scStroke('M140 186 L141 192', 15, '#fff');
+  return s;
+}
+
+/** Pants / pajama bottoms / shorts. */
+function scBottomSVG(bottom) {
+  if (bottom === 'shorts') {
+    return `<path d="M71 194 L129 194 L130 226 L103 226 L100 212 L97 226 L70 226 Z" fill="#4dd0e1" ${SC_S}/>` +
+      `<path d="M72 216 L97 216 M103 216 L129 216" stroke="#fff" stroke-width="3"/>`;
+  }
+  const pj = bottom === 'pj';
+  const hem = pj ? 256 : 246;
+  let s = `<path d="M71 194 L129 194 L127 ${hem} L103 ${hem} L100 216 L97 ${hem} L73 ${hem} Z" fill="${pj ? '#b39ddb' : '#3f6ad8'}" ${SC_S}/>`;
+  if (pj) {
+    s += [[84, 212], [117, 224], [86, 240], [114, 246], [92, 226]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2.5" fill="#fff"/>`).join('');
+  } else {
+    s += `<path d="M74 ${hem - 6} L97 ${hem - 6} M103 ${hem - 6} L126 ${hem - 6}" stroke="#7b9bf0" stroke-width="2.5"/>` +
+      `<path d="M71 200 L129 200" stroke="#2c4fae" stroke-width="2"/><circle cx="100" cy="198" r="2.5" fill="#ffd43b"/>`;
+  }
+  return s;
+}
+
+/** Feet: 'bare' | 'sneakers' | 'flipflops' | 'rainboots'. */
+function scFeetSVG(feet) {
+  const bareFoot = cx => `<ellipse cx="${cx}" cy="268" rx="13" ry="7.5" fill="${SC_SKIN}" ${SC_S}/>`;
+  if (feet === 'bare') return bareFoot(85) + bareFoot(115);
+  if (feet === 'flipflops') {
+    return [85, 115].map(cx =>
+      `<ellipse cx="${cx}" cy="274" rx="16" ry="4.5" fill="#ff6b9d" ${SC_S}/>${bareFoot(cx)}` +
+      `<path d="M${cx - 9} 268 L${cx} 262 L${cx + 9} 268" fill="none" stroke="#ff6b9d" stroke-width="4" stroke-linecap="round"/>`).join('');
+  }
+  if (feet === 'rainboots') {
+    return [[75, 84], [101, 116]].map(([x, toe]) =>
+      `<rect x="${x}" y="228" width="24" height="40" rx="6" fill="#ffd43b" ${SC_S}/>` +
+      `<ellipse cx="${toe}" cy="267" rx="15" ry="9" fill="#ffd43b" ${SC_S}/>` +
+      `<rect x="${x + 1.5}" y="229.5" width="21" height="7" rx="3" fill="#f08c00"/>` +
+      `<path d="M${toe - 14} 272 Q${toe} 278 ${toe + 14} 272" fill="none" stroke="#f08c00" stroke-width="3"/>`).join('');
+  }
+  // sneakers
+  return [85, 115].map(cx =>
+    `<ellipse cx="${cx}" cy="265" rx="15" ry="10" fill="#1e88e5" ${SC_S}/>` +
+    `<rect x="${cx - 17}" y="269" width="34" height="8" rx="4" fill="#fff" ${SC_S}/>` +
+    `<path d="M${cx - 6} 259 L${cx + 4} 259 M${cx - 7} 263 L${cx + 5} 263" stroke="#fff" stroke-width="2" stroke-linecap="round"/>`).join('');
+}
+
+/** Hats: 'sunhat' | 'winterhat'. */
+function scHatSVG(hat) {
+  if (hat === 'sunhat') {
+    return `<ellipse cx="100" cy="62" rx="64" ry="13" fill="#f4d27a" ${SC_S}/>` +
+      `<path d="M72 63 Q70 24 100 24 Q130 24 128 63 Z" fill="#f4d27a" ${SC_S}/>` +
+      `<path d="M72 50 Q100 56 128 50 L128.5 60 Q100 66 71.5 60 Z" fill="#ff6b9d" stroke="${SC_OL}" stroke-width="1.5"/>` +
+      `<circle cx="120" cy="56" r="6" fill="#fff59d" stroke="${SC_OL}" stroke-width="1.5"/>`;
+  }
+  if (hat === 'winterhat') {
+    return `<path d="M58 82 Q56 34 100 34 Q144 34 142 82 Z" fill="#42a5f5" ${SC_S}/>` +
+      `<path d="M64 52 Q100 44 136 52 M60 64 Q100 56 140 64" fill="none" stroke="#bbdefb" stroke-width="4"/>` +
+      `<rect x="55" y="72" width="90" height="17" rx="8.5" fill="#e3f2fd" ${SC_S}/>` +
+      `<circle cx="100" cy="30" r="11" fill="#fff" ${SC_S}/>`;
+  }
+  return '';
+}
+
+/**
+ * Draws the cartoon kid (front view, viewBox -10 -30 220 330).
+ * @param {{top: string, bottom: string, socks: boolean, feet: string, backpack?: boolean, hat?: string,
+ *   glasses?: boolean, scarf?: boolean, mittens?: boolean, umbrella?: boolean}} w - Wardrobe
+ * @param {string|null} [fresh] - Wardrobe part that was just put on (gets a pop animation)
+ * @returns {string} SVG markup
+ */
+function scKidSVG(w, fresh = null) {
+  const part = (name, inner) => inner ? `<g class="sc-part${name === fresh ? ' sc-new' : ''}">${inner}</g>` : '';
+  let s = '<svg class="sc-kid-svg" viewBox="-10 -30 220 330" aria-hidden="true">';
+  // Behind the body: raincoat hood, backpack
+  if (w.top === 'raincoat') s += part('top', `<ellipse cx="100" cy="92" rx="50" ry="50" fill="#ffd43b" ${SC_S}/>`);
+  if (w.backpack) {
+    s += part('backpack', `<path d="M86 134 Q100 112 114 134" fill="none" stroke="${SC_OL}" stroke-width="9" stroke-linecap="round"/>` +
+      `<path d="M86 134 Q100 112 114 134" fill="none" stroke="#ff9f1a" stroke-width="4.5" stroke-linecap="round"/>` +
+      `<rect x="60" y="130" width="80" height="76" rx="18" fill="#ff9f1a" ${SC_S}/>`);
+  }
+  // Legs, socks, bottoms, feet
+  s += `<rect x="78" y="200" width="20" height="66" rx="8" fill="${SC_SKIN}" ${SC_S}/>` +
+    `<rect x="102" y="200" width="20" height="66" rx="8" fill="${SC_SKIN}" ${SC_S}/>`;
+  if (w.socks && w.feet !== 'flipflops') {
+    s += part('socks', [77, 101].map(x => `<rect x="${x}" y="236" width="22" height="30" rx="5" fill="#fff" ${SC_S}/>` +
+      `<path d="M${x + 1.5} 244 L${x + 20.5} 244 M${x + 1.5} 251 L${x + 20.5} 251" stroke="#e53935" stroke-width="3.5"/>`).join(''));
+  }
+  s += part('bottom', scBottomSVG(w.bottom));
+  s += part('feet', scFeetSVG(w.feet));
+  // Neck, top (with arms), backpack straps, hands
+  s += `<rect x="92" y="120" width="16" height="22" fill="${SC_SKIN}" ${SC_S}/>`;
+  s += part('top', scTopSVG(w.top));
+  if (w.backpack) s += part('backpack', scStroke('M85 140 L83 198', 7, '#ff9f1a') + scStroke('M115 140 L117 198', 7, '#ff9f1a'));
+  if (w.mittens) {
+    s += part('mittens', [[58, 1], [142, -1]].map(([x, d]) =>
+      `<ellipse cx="${x + 8 * d}" cy="196" rx="4.5" ry="6.5" fill="#43a047" ${SC_S}/>` +
+      `<ellipse cx="${x}" cy="203" rx="11" ry="12.5" fill="#43a047" ${SC_S}/>` +
+      `<rect x="${x - 11}" y="187" width="22" height="7" rx="3.5" fill="#fff" ${SC_S}/>`).join(''));
+  } else {
+    s += `<circle cx="58" cy="200" r="9" fill="${SC_SKIN}" ${SC_S}/><circle cx="142" cy="200" r="9" fill="${SC_SKIN}" ${SC_S}/>`;
+  }
+  // Head
+  s += `<circle cx="61" cy="94" r="9" fill="${SC_SKIN}" ${SC_S}/><circle cx="139" cy="94" r="9" fill="${SC_SKIN}" ${SC_S}/>` +
+    `<circle cx="100" cy="90" r="40" fill="${SC_SKIN}" ${SC_S}/>` +
+    `<path d="M61 98 Q52 48 100 47 Q148 48 139 98 Q138 78 126 70 Q118 80 98 78 Q84 77 78 70 Q63 80 61 98 Z" fill="${SC_HAIR}" ${SC_S}/>` +
+    `<g class="sc-eye"><ellipse cx="86" cy="95" rx="5.5" ry="6.5" fill="#fff" stroke="${SC_OL}" stroke-width="1.5"/><circle cx="87" cy="96" r="3.6" fill="#1e130c"/><circle cx="88.4" cy="94.2" r="1.3" fill="#fff"/></g>` +
+    `<g class="sc-eye"><ellipse cx="114" cy="95" rx="5.5" ry="6.5" fill="#fff" stroke="${SC_OL}" stroke-width="1.5"/><circle cx="115" cy="96" r="3.6" fill="#1e130c"/><circle cx="116.4" cy="94.2" r="1.3" fill="#fff"/></g>` +
+    `<ellipse cx="75" cy="107" rx="6" ry="3.6" fill="#ff8fab" opacity="0.75"/><ellipse cx="125" cy="107" rx="6" ry="3.6" fill="#ff8fab" opacity="0.75"/>` +
+    `<path d="M97 102 Q100 105 103 102" fill="none" stroke="${SC_OL}" stroke-width="1.8" stroke-linecap="round"/>` +
+    `<path d="M90 110 Q100 121 110 110 Q100 113 90 110 Z" fill="#d9480f" stroke="${SC_OL}" stroke-width="1.8" stroke-linejoin="round"/>`;
+  // Scarf, hat, glasses
+  if (w.scarf) {
+    s += part('scarf', `<path d="M76 126 Q100 140 124 126 L126 141 Q100 154 74 141 Z" fill="#e53935" ${SC_S}/>` +
+      `<path d="M107 142 L122 140 L125 184 L110 186 Z" fill="#e53935" ${SC_S}/>` +
+      `<path d="M88 133 L87 146 M112 133 L113 146 M109 164 L123 162" stroke="#fff" stroke-width="3"/>` +
+      `<path d="M112 186 L112 193 M117 185.5 L117.5 192.5 M122 185 L123 192" stroke="#e53935" stroke-width="2.5" stroke-linecap="round"/>`);
+  }
+  if (w.hat) s += part('hat', scHatSVG(w.hat));
+  if (w.glasses) {
+    s += part('glasses', `<path d="M64 92 L74 91 M136 92 L126 91" stroke="#263238" stroke-width="3"/>` +
+      `<rect x="72" y="85" width="25" height="18" rx="7" fill="#263238" ${SC_S}/><rect x="103" y="85" width="25" height="18" rx="7" fill="#263238" ${SC_S}/>` +
+      `<path d="M97 92 Q100 88 103 92" fill="none" stroke="#263238" stroke-width="3"/>` +
+      `<path d="M77 90 L83 90 M108 90 L114 90" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity="0.7"/>`);
+  }
+  if (w.umbrella) {
+    s += part('umbrella', `<path d="M140 28 L142 204" stroke="${SC_OL}" stroke-width="4"/>` +
+      `<path d="M142 204 Q143 216 134 216 Q127 216 127 209" fill="none" stroke="${SC_OL}" stroke-width="4" stroke-linecap="round"/>` +
+      `<path d="M82 30 Q84 -24 140 -25 Q196 -24 198 30 Q183 21 169 30 Q155 21 140 30 Q125 21 111 30 Q97 21 82 30 Z" fill="#e53935" ${SC_S}/>` +
+      `<path d="M140 -25 Q120 0 111 30 M140 -25 L140 30 M140 -25 Q160 0 169 30" fill="none" stroke="${SC_OL}" stroke-width="1.8"/>` +
+      `<path d="M140 -25 L140 -32" stroke="${SC_OL}" stroke-width="3" stroke-linecap="round"/>` +
+      `<circle cx="142" cy="200" r="9" fill="${SC_SKIN}" ${SC_S}/>`);
+  }
+  return s + '</svg>';
+}
+
+/** Applies items (ids from SC_ITEMS) to a copy of a wardrobe. */
+function scWear(base, ids) {
+  const w = { ...base };
+  for (const id of ids) {
+    switch (id) {
+      case 'shirt': case 'raincoat': case 'coat': w.top = id; break;
+      case 'pants': w.bottom = 'jeans'; break;
+      case 'shorts': w.bottom = 'shorts'; break;
+      case 'socks': w.socks = true; break;
+      case 'shoes': w.feet = 'sneakers'; break;
+      case 'flipflops': w.feet = 'flipflops'; break;
+      case 'rainboots': w.feet = 'rainboots'; break;
+      case 'sunhat': case 'winterhat': w.hat = id; break;
+      case 'sunglasses': w.glasses = true; break;
+      case 'backpack': case 'scarf': case 'mittens': case 'umbrella': w[id] = true; break;
+    }
+  }
+  return w;
+}
+
+/** The picture for an item: its emoji, or an SVG cut from the kid drawing. */
+function scItemVisual(id) {
+  const it = SC_ITEMS[id];
+  if (it.emoji) return it.emoji;
+  const crop = { raincoat: ['50 118 100 116', scTopSVG('raincoat', true)],
+                 rainboots: ['62 220 76 64', scFeetSVG('rainboots')],
+                 winterhat: ['46 12 108 84', scHatSVG('winterhat')] }[id];
+  return `<svg class="sc-icon" viewBox="${crop[0]}" aria-hidden="true">${crop[1]}</svg>`;
+}
+
+/** Item name in the current language. */
+function scItemName(id) { return lang === 'pt' ? SC_ITEMS[id].pt : SC_ITEMS[id].en; }
+
+/** Builds the choice buttons (keys 1-N). Each option: {visual, en, pt}. */
+function scRenderChoices(options) {
+  activeKeyMap = {};
+  choicesEl.className = 'choices sc-choices';
+  choicesEl.style.setProperty('--sc-cols', options.length);
+  choicesEl.innerHTML = '';
+  options.forEach((opt, i) => {
+    const keyNum = String(i + 1);
+    const btn = document.createElement('button');
+    btn.className = 'choice-btn sc-choice';
+    btn.dataset.key = keyNum;
+    btn.innerHTML = `<span class="choice-visual">${opt.visual}</span>${bilingualLabel(scCap(opt.en), scCap(opt.pt))}` +
+      `<span class="choice-keycap">${keycapHTML(keyNum)}</span>`;
+    btn.addEventListener('click', () => scPick(i));
+    choicesEl.appendChild(btn);
+    activeKeyMap[keyNum] = i;
+  });
+  setKeyHint(t('scHint').replace('%d', options.length));
+}
+
+/** A random encouragement word to lead the "yay" line. */
+function scCheer() {
+  const enc = t('encouragements');
+  return enc[Math.floor(Math.random() * enc.length)];
+}
+
+/** Speaks the current question again (Space). */
+function scSayPrompt() {
+  if (schoolState) Audio_.speak(schoolState.prompt);
+}
+
+/** Stops any pending School Day timers (called by goHome). */
+function scEndSession() {
+  if (schoolState && schoolState.revertTimer) clearTimeout(schoolState.revertTimer);
+  schoolState = null;
+  if (choicesEl.classList.contains('sc-choices')) choicesEl.className = 'choices';
+}
+
+/** Dispatches to the current level's round. */
+function schoolRound() {
+  scEndSession();
+  const rounds = [scDressRound, scRoutineRound, scPackRound, scWeatherRound];
+  (rounds[getLevel('school')] || scDressRound)();
+  setTimeout(() => { if (schoolState) Audio_.speak(schoolState.say); }, 300);
+}
+
+/**
+ * Handles a choice (key or tap). Correct → scene update, star, next round.
+ * Wrong → the level's own friendly explanation.
+ * @param {number} i - Choice index
+ */
+function scPick(i) {
+  const st = schoolState;
+  if (!st || inputLocked || st.answered) return;
+  const btn = choicesEl.querySelectorAll('.choice-btn')[i];
+  if (!btn) return;
+
+  if (i === st.correctIdx) {
+    st.answered = true;
+    inputLocked = true;
+    if (st.revertTimer) clearTimeout(st.revertTimer);
+    btn.classList.add('correct');
+    Audio_.correct();
+    showCelebration();
+    st.onCorrect();
+    const last = stars >= MAX_STARS - 1;
+    setTimeout(() => { if (schoolState === st) Audio_.speak(st.yay); }, 400);
+    if (last) {
+      // Let the "ready for school" line finish before the grand finale talks over it
+      setTimeout(() => { if (schoolState === st && currentGame === 'school') earnStar(); }, 1800);
+      return;
+    }
+    earnStar();
+    setTimeout(() => {
+      if (schoolState !== st) return;
+      Audio_.celebration();
+      setTimeout(() => {
+        if (schoolState !== st || currentGame !== 'school') return;
+        inputLocked = false;
+        nextRound();
+      }, 1500);
+    }, 700);
+  } else {
+    btn.classList.add('wrong');
+    Audio_.wrong();
+    resetStreak();
+    const line = st.onWrong(i);
+    setTimeout(() => { if (schoolState === st) Audio_.speak(line); }, 300);
+    btn.style.pointerEvents = 'none';
+    setTimeout(() => {
+      btn.classList.remove('wrong');
+      btn.style.pointerEvents = '';
+    }, 800);
+  }
+}
+
+// ── Level 1: Get Dressed ──
+
+function scDressRound() {
+  const step = Math.min(stars, SC_DRESS_STEPS.length - 1);
+  const targetId = SC_DRESS_STEPS[step];
+  const target = SC_ITEMS[targetId];
+  const worn = SC_DRESS_STEPS.slice(0, step);
+  const n = stars >= 3 ? 4 : 3;
+  const pool = [...SC_DRESS_STEPS.filter(id => id !== targetId), ...SC_DRESS_EXTRAS];
+  const ids = shuffle([targetId, ...shuffle(pool).slice(0, n - 1)]);
+  const wardrobe = scWear(SC_PAJAMAS, worn);
+
+  extraArea.innerHTML = `<div class="sc-scene sc-bedroom">
+      <div class="sc-window"><div class="sc-win-sun"></div><div class="sc-win-bar"></div></div>
+      <div class="sc-floor"></div><div class="sc-rug"></div>
+      <div class="sc-bed">🛏️</div><div class="sc-teddy">🧸</div>
+      <div class="sc-kid" id="sc-kid">${scKidSVG(wardrobe)}</div>
+    </div>`;
+  promptEmoji.textContent = '';
+  const name = lang === 'pt' ? target.pa : target.en;
+  promptText.innerHTML = t('scPutOn').replace('%s', `<strong>${name}</strong>`);
+  const prompt = t('scPutOn').replace('%s', name);
+
+  const isLast = step === SC_DRESS_STEPS.length - 1;
+  schoolState = {
+    level: 0, answered: false, correctIdx: ids.indexOf(targetId),
+    prompt, say: (stars === 0 ? t('scDressIntro') + ' ' : '') + prompt,
+    yay: isLast ? t('scReady') : scCheer() + ' ' + t('scOn').replace('%s', scCap(scItemName(targetId))),
+    desc: { label: prompt, emoji: '🧒' },
+    onCorrect: () => {
+      const kid = document.getElementById('sc-kid');
+      if (kid) kid.innerHTML = scKidSVG(scWear(wardrobe, [targetId]), target.part);
+    },
+    onWrong: (i) => {
+      const id = ids[i], it = SC_ITEMS[id];
+      const find = t('scFind').replace('%s', lang === 'pt' ? target.pa : target.en);
+      if (worn.includes(id)) {
+        if (lang === 'pt') return t('scAlready').replace('%s', it.pa) + ' ' + find;
+        return t(it.pl ? 'scAlreadyPl' : 'scAlready').replace('%s', it.en) + ' ' + find;
+      }
+      if (lang === 'pt') return t('scOops').replace('%s', it.pa) + ' ' + find;
+      return t(it.pl ? 'scOopsPl' : 'scOops').replace('%s', it.en) + ' ' + find;
+    },
+  };
+  scRenderChoices(ids.map(id => ({ visual: scItemVisual(id), en: SC_ITEMS[id].en, pt: SC_ITEMS[id].pt })));
+}
+
+// ── Level 2: Morning Steps ──
+
+/** One routine card for the timeline. */
+function scStepCard(step, cls) {
+  const label = lang === 'pt' ? step.pt : step.en;
+  return `<div class="sc-step ${cls}"><span class="sc-step-emoji">${step.emoji}</span><span class="sc-step-label">${label}</span></div>`;
+}
+
+function scRoutineRound() {
+  const a = 1 + Math.floor(Math.random() * (SC_ROUTINE.length - 1));
+  const showPrev = stars >= 3 ? 1 : 2;
+  const prev = [];
+  for (let k = Math.max(0, a - showPrev); k < a; k++) prev.push(k);
+  const n = stars >= 3 ? 4 : 3;
+  const far = SC_ROUTINE.map((_, i) => i).filter(i => Math.abs(i - a) >= 3);
+  const ids = shuffle([a, ...shuffle(far).slice(0, n - 1)]);
+
+  let cards = '';
+  prev.forEach(k => { cards += scStepCard(SC_ROUTINE[k], 'sc-done') + '<span class="sc-arrow">➜</span>'; });
+  cards += `<div class="sc-step sc-q" id="sc-q"><span class="sc-step-emoji">❓</span><span class="sc-step-label">&nbsp;</span></div>`;
+  extraArea.innerHTML = `<div class="sc-scene sc-morning"><div class="sc-sunrise"></div>
+      <div class="sc-hill"></div><div class="sc-steps">${cards}</div></div>`;
+
+  promptEmoji.textContent = '';
+  promptText.textContent = t('whatNext');
+  const did = prev.map(k => lang === 'pt' ? SC_ROUTINE[k].ptDid : SC_ROUTINE[k].did).join(' ');
+  const answer = SC_ROUTINE[a];
+  const last = SC_ROUTINE[a - 1];
+
+  schoolState = {
+    level: 1, answered: false, correctIdx: ids.indexOf(a),
+    prompt: did + ' ' + t('whatNext'),
+    say: (stars === 0 ? t('scMorningIntro') + ' ' : '') + did + ' ' + t('whatNext'),
+    yay: scCheer() + ' ' + (lang === 'pt' ? answer.ptNow : answer.now),
+    desc: { label: (lang === 'pt' ? last.pt : last.en) + ' → ?', emoji: last.emoji },
+    onCorrect: () => {
+      const q = document.getElementById('sc-q');
+      if (q) q.outerHTML = scStepCard(answer, 'sc-reveal');
+    },
+    onWrong: (i) => t(ids[i] < a ? 'scAlreadyDid' : 'scLater') + ' ' + t('whatNext'),
+  };
+  scRenderChoices(ids.map(k => ({ visual: SC_ROUTINE[k].emoji, en: SC_ROUTINE[k].en, pt: SC_ROUTINE[k].pt })));
+}
+
+// ── Level 3: Pack Your Bag ──
+
+/** The open backpack with its packed things peeking out of the top. */
+function scBagHTML() {
+  const items = scPacked.map((e, i) => {
+    const x = 50 + (i - (scPacked.length - 1) / 2) * 15;
+    const rot = ((i * 37) % 30) - 15;
+    return `<span class="sc-bag-item" style="left:${x}%; --rot:${rot}deg">${e}</span>`;
+  }).join('');
+  return `<div class="sc-bag" id="sc-bag">
+      <svg class="sc-bag-back" viewBox="0 0 200 220" aria-hidden="true">
+        <path d="M70 34 Q100 0 130 34" fill="none" stroke="${SC_OL}" stroke-width="12" stroke-linecap="round"/>
+        <path d="M70 34 Q100 0 130 34" fill="none" stroke="#e8590c" stroke-width="6" stroke-linecap="round"/>
+        <path d="M30 70 Q30 30 100 30 Q170 30 170 70 L170 90 L30 90 Z" fill="#c2410c" ${SC_S}/>
+      </svg>
+      <div class="sc-bag-items" id="sc-bag-items">${items}</div>
+      <svg class="sc-bag-front" viewBox="0 0 200 220" aria-hidden="true">
+        <path d="M24 82 Q100 66 176 82 L182 196 Q182 214 162 214 L38 214 Q18 214 18 196 Z" fill="#ff922b" ${SC_S}/>
+        <path d="M26 84 Q100 70 174 84" fill="none" stroke="#ffd8a8" stroke-width="5" stroke-linecap="round"/>
+        <rect x="52" y="130" width="96" height="62" rx="16" fill="#fd7e14" ${SC_S}/>
+        <path d="M58 146 L142 146" stroke="${SC_OL}" stroke-width="2.5" stroke-dasharray="5 4"/>
+        <circle cx="132" cy="146" r="5" fill="#ffd43b" stroke="${SC_OL}" stroke-width="2"/>
+        <path d="${scStarPath(100, 172, 12)}" fill="#fff176" stroke="${SC_OL}" stroke-width="1.5" stroke-linejoin="round"/>
+      </svg>
+    </div>`;
+}
+
+/** Shows a short-lived emoji effect over the bag (class decides the motion). */
+function scBagFx(emoji, cls) {
+  const bag = document.getElementById('sc-bag');
+  if (!bag) return;
+  const fx = document.createElement('span');
+  fx.className = 'sc-bag-fx ' + cls;
+  fx.textContent = emoji;
+  bag.appendChild(fx);
+  setTimeout(() => fx.remove(), 1600);
+}
+
+function scPackRound() {
+  if (scPacked.length > stars) scPacked.length = stars;
+  const n = stars >= 3 ? 4 : 3;
+  const flip = stars >= 3 && Math.random() < 0.5;
+  const school = shuffle(SC_SCHOOL_THINGS);
+  const home = shuffle(SC_HOME_THINGS);
+  const answer = flip ? home[0] : school[0];
+  const opts = shuffle([answer, ...(flip ? school : home).slice(0, n - 1)]);
+
+  extraArea.innerHTML = `<div class="sc-scene sc-hall"><div class="sc-hooks"></div><div class="sc-floor"></div>${scBagHTML()}</div>`;
+  promptEmoji.textContent = '';
+  const q = t(flip ? 'scHomeQ' : 'scPackQ');
+  promptText.textContent = q;
+
+  schoolState = {
+    level: 2, answered: false, correctIdx: opts.indexOf(answer),
+    prompt: q,
+    say: (stars === 0 ? t('scPackIntro') + ' ' : '') + q,
+    yay: flip ? t('scStaysHome').replace('%s', lang === 'pt' ? answer.pa : 'The ' + answer.en)
+              : t('scInBag').replace('%s', scCap(lang === 'pt' ? answer.pt : answer.en)),
+    desc: { label: q + ' ' + answer.emoji, emoji: '🎒' },
+    onCorrect: () => {
+      if (flip) { scBagFx(answer.emoji + '🏠', 'sc-fx-home'); return; }
+      scPacked.push(answer.emoji);
+      const box = document.getElementById('sc-bag-items');
+      if (box) {
+        const tmp = document.createElement('div');
+        tmp.innerHTML = scBagHTML();
+        box.innerHTML = tmp.querySelector('#sc-bag-items').innerHTML;
+        const added = box.lastElementChild;
+        if (added) added.classList.add('sc-drop-in');
+      }
+    },
+    onWrong: (i) => {
+      const it = opts[i];
+      if (flip) return t('scGoesToSchool');
+      scBagFx(it.emoji, 'sc-fx-bonk');
+      return t('scWontFit').replace('%s', lang === 'pt' ? it.pa : it.a);
+    },
+  };
+  scRenderChoices(opts.map(o => ({ visual: o.emoji, en: o.en, pt: o.pt })));
+}
+
+// ── Level 4: Weather Ready ──
+
+/** Falling rain / snow / sun rays for the outdoor scene (index-based, no randomness). */
+function scWeatherFX(id) {
+  let s = '';
+  if (id === 'sunny') {
+    s += '<div class="sc-sun"></div><div class="sc-cloud" style="top:14%; left:8%"></div><div class="sc-cloud sc-cloud-b" style="top:26%; left:58%"></div>';
+  } else if (id === 'rainy') {
+    s += '<div class="sc-cloud sc-cloud-dark" style="top:6%; left:10%"></div><div class="sc-cloud sc-cloud-dark sc-cloud-b" style="top:4%; left:60%"></div>';
+    for (let i = 0; i < 28; i++) {
+      s += `<span class="sc-drop" style="left:${(i * 37) % 100}%; animation-delay:${((i * 0.173) % 1).toFixed(2)}s; animation-duration:${(0.7 + (i % 4) * 0.08).toFixed(2)}s"></span>`;
+    }
+    s += '<div class="sc-puddle" style="left:12%"></div><div class="sc-puddle" style="left:70%"></div>';
+  } else {
+    for (let i = 0; i < 26; i++) {
+      s += `<span class="sc-flake" style="left:${(i * 41) % 100}%; animation-delay:${((i * 0.61) % 4).toFixed(2)}s; animation-duration:${(3.5 + (i % 5) * 0.5).toFixed(2)}s; font-size:${0.8 + (i % 3) * 0.35}rem">❄</span>`;
+    }
+    s += '<div class="sc-snowman">⛄</div>';
+  }
+  return s;
+}
+
+function scWeatherRound() {
+  const w = SC_WEATHER[Math.floor(Math.random() * SC_WEATHER.length)];
+  const n = stars >= 3 ? 4 : 3;
+  const ans = w.items[Math.floor(Math.random() * w.items.length)];
+  const ids = shuffle([ans, ...shuffle(w.wrong).slice(0, n - 1)]);
+
+  extraArea.innerHTML = `<div class="sc-scene sc-out sc-${w.id}">${scWeatherFX(w.id)}<div class="sc-ground"></div>
+      <div class="sc-kid" id="sc-kid">${scKidSVG(SC_DRESSED)}</div>
+      <div class="sc-react" id="sc-react"></div></div>`;
+  promptEmoji.textContent = '';
+  const say = lang === 'pt' ? w.pt : w.en;
+  promptText.innerHTML = `${w.emoji} ${say} <strong>${t('scNeed')}</strong>`;
+  const prompt = say + ' ' + t('scNeed');
+
+  const st = schoolState = {
+    level: 3, answered: false, correctIdx: ids.indexOf(ans),
+    prompt,
+    say: (stars === 0 ? t('scWeatherIntro') + ' ' : '') + prompt,
+    yay: scCap(scItemName(ans)) + '! ' + (lang === 'pt' ? w.ptGood : w.good),
+    desc: { label: prompt, emoji: w.emoji },
+    onCorrect: () => {
+      const kid = document.getElementById('sc-kid');
+      const react = document.getElementById('sc-react');
+      if (react) react.className = 'sc-react';
+      if (kid) {
+        kid.classList.remove('sc-shiver');
+        kid.innerHTML = scKidSVG(scWear(SC_DRESSED, [ans]), SC_ITEMS[ans].part);
+      }
+    },
+    onWrong: (i) => {
+      // Try the wrong thing on for a moment — shorts in the snow! — then take it off
+      const id = ids[i];
+      const kid = document.getElementById('sc-kid');
+      const react = document.getElementById('sc-react');
+      if (kid) {
+        kid.innerHTML = scKidSVG(scWear(SC_DRESSED, [id]), SC_ITEMS[id].part);
+        kid.classList.remove('sc-shiver');
+        void kid.offsetWidth;
+        kid.classList.add('sc-shiver');
+      }
+      if (react) {
+        react.textContent = w.react;
+        react.className = 'sc-react';
+        void react.offsetWidth;
+        react.className = 'sc-react sc-show';
+      }
+      if (st.revertTimer) clearTimeout(st.revertTimer);
+      st.revertTimer = setTimeout(() => {
+        if (schoolState !== st || st.answered) return;
+        if (kid) { kid.classList.remove('sc-shiver'); kid.innerHTML = scKidSVG(SC_DRESSED); }
+        if (react) react.className = 'sc-react';
+      }, 1800);
+      return lang === 'pt' ? w.ptBad : w.bad;
+    },
+  };
+  scRenderChoices(ids.map(id => ({ visual: scItemVisual(id), en: SC_ITEMS[id].en, pt: SC_ITEMS[id].pt })));
+}
+
+// ============================================
+// WHERE IS IT? — body parts, clothes and things in the room
+// ============================================
+//
+// A big cartoon picture (a face, a whole kid, a dressed-up kid, or a cozy
+// bedroom) with four numbered callouts. "Where is the nose?" — the child
+// touches the nose itself (or its callout), or presses its number. Touching
+// something else names it ("That's the ear! Where is the nose?"), so every
+// tap teaches a word. A right answer gets a little action to do for real:
+// "Touch your nose!", "Clap your hands!" — or a fact about the thing:
+// "We sleep in the bed." Level 5 swaps the picture for riddles: "What do we
+// see with?" with four picture choices.
+//
+// Every picture is generated inside whereisRound() from Math.random (skin
+// tone, hair, outfit, colors, which four things get numbers), so mistake
+// replay rebuilds the identical round.
+
+/** Cartoon outline color for every Where Is It? drawing. */
+const WI_OL = '#3d2b1f';
+
+/** Standard outline attributes. */
+const WI_S = `stroke="${WI_OL}" stroke-width="3" stroke-linejoin="round"`;
+
+const WI_SKINS = ['#ffdcc4', '#f6c9a3', '#e2a878', '#c68642', '#8d5524'];
+const WI_HAIRS = ['#2b1a10', '#5a3825', '#a0522d', '#e2b659', '#141414', '#c8612b'];
+const WI_HAIR_STYLES = ['short', 'curly', 'pigtails'];
+const WI_PALETTE = ['#e74c3c', '#3498db', '#f1c40f', '#2ecc71', '#e67e22', '#9b59b6', '#ff6b9d', '#1abc9c'];
+
+/** Vertical offset of the whole kid inside its 460×440 picture (room for a hat). */
+const WI_KID_DY = 16;
+
+/**
+ * Things to find. `pl`/`ptPl` mark plural nouns (EN and PT can differ:
+ * "pants" vs "a calça"), `g` is the Portuguese gender. `say`/`ptSay` is
+ * spoken after a right answer. `a` is the anchor point on the drawing (the
+ * callout line ends there) and `b` the callout badge position, both in the
+ * picture's own coordinates. `easy` items are used before 3 stars.
+ */
+const WI_FACE_PARTS = [
+  { id: 'hair', en: 'hair', pt: 'cabelo', g: 'm', say: 'Pat your hair!', ptSay: 'Faça carinho no seu cabelo!', a: [160, 68], b: [42, 45], easy: true },
+  { id: 'eyes', en: 'eyes', pt: 'olhos', g: 'm', pl: true, ptPl: true, say: 'Blink your eyes! Blink blink!', ptSay: 'Pisque os olhos! Pisca pisca!', a: [162, 152], b: [42, 118], easy: true },
+  { id: 'ears', en: 'ears', pt: 'orelhas', g: 'f', pl: true, ptPl: true, say: 'Touch your ears!', ptSay: 'Toque nas suas orelhas!', a: [294, 170], b: [358, 148], easy: true },
+  { id: 'nose', en: 'nose', pt: 'nariz', g: 'm', say: 'Touch your nose! Beep!', ptSay: 'Toque no seu nariz! Bip!', a: [200, 190], b: [358, 198], easy: true },
+  { id: 'mouth', en: 'mouth', pt: 'boca', g: 'f', say: 'Open your mouth wide! Ahhh!', ptSay: 'Abra bem a boca! Ahhh!', a: [222, 220], b: [358, 242], easy: true },
+  { id: 'eyebrows', en: 'eyebrows', pt: 'sobrancelhas', g: 'f', pl: true, ptPl: true, say: 'Wiggle your eyebrows!', ptSay: 'Mexa as sobrancelhas!', a: [240, 114], b: [358, 88] },
+  { id: 'cheeks', en: 'cheeks', pt: 'bochechas', g: 'f', pl: true, ptPl: true, say: 'Puff up your cheeks!', ptSay: 'Encha as bochechas!', a: [140, 200], b: [42, 190] },
+  { id: 'chin', en: 'chin', pt: 'queixo', g: 'm', say: 'Touch your chin!', ptSay: 'Toque no seu queixo!', a: [200, 249], b: [42, 252] },
+  { id: 'neck', en: 'neck', pt: 'pescoço', g: 'm', say: 'Touch your neck!', ptSay: 'Toque no seu pescoço!', a: [214, 268], b: [358, 284] },
+];
+
+const WI_BODY_PARTS = [
+  { id: 'head', en: 'head', pt: 'cabeça', g: 'f', say: 'Shake your head!', ptSay: 'Balance a cabeça!', a: [200, 36], b: [40, 45], easy: true },
+  { id: 'arms', en: 'arms', pt: 'braços', g: 'm', pl: true, ptPl: true, say: 'Flap your arms like a bird!', ptSay: 'Bata os braços como um passarinho!', a: [310, 236], b: [420, 215], easy: true },
+  { id: 'hands', en: 'hands', pt: 'mãos', g: 'f', pl: true, ptPl: true, say: 'Clap your hands!', ptSay: 'Bata palmas!', a: [324, 270], b: [420, 272], easy: true },
+  { id: 'tummy', en: 'tummy', pt: 'barriga', g: 'f', say: 'Pat your tummy!', ptSay: 'Faça carinho na barriga!', a: [240, 215], b: [420, 162], easy: true },
+  { id: 'legs', en: 'legs', pt: 'pernas', g: 'f', pl: true, ptPl: true, say: 'Kick your legs!', ptSay: 'Chute com as pernas!', a: [207, 304], b: [40, 335], easy: true },
+  { id: 'feet', en: 'feet', pt: 'pés', g: 'm', pl: true, ptPl: true, say: 'Stomp your feet!', ptSay: 'Bata os pés!', a: [190, 371], b: [40, 395], easy: true },
+  { id: 'neck', en: 'neck', pt: 'pescoço', g: 'm', say: 'Touch your neck!', ptSay: 'Toque no seu pescoço!', a: [240, 146], b: [420, 105] },
+  { id: 'shoulders', en: 'shoulders', pt: 'ombros', g: 'm', pl: true, ptPl: true, say: 'Shrug your shoulders!', ptSay: 'Levante os ombros!', a: [196, 163], b: [40, 128] },
+  { id: 'elbows', en: 'elbows', pt: 'cotovelos', g: 'm', pl: true, ptPl: true, say: 'Touch your elbows!', ptSay: 'Toque nos seus cotovelos!', a: [160, 216], b: [40, 205] },
+  { id: 'fingers', en: 'fingers', pt: 'dedos', g: 'm', pl: true, ptPl: true, say: 'Wiggle your fingers!', ptSay: 'Mexa os dedos!', a: [128, 290], b: [40, 282] },
+  { id: 'knees', en: 'knees', pt: 'joelhos', g: 'm', pl: true, ptPl: true, say: 'Bend your knees!', ptSay: 'Dobre os joelhos!', a: [255, 322], b: [420, 335] },
+  { id: 'toes', en: 'toes', pt: 'dedinhos do pé', g: 'm', pl: true, ptPl: true, say: 'Wiggle your toes!', ptSay: 'Mexa os dedinhos do pé!', a: [268, 384], b: [420, 395] },
+];
+
+/** Clothes. `slot` says where on the kid it goes (one item per slot). */
+const WI_CLOTHES = [
+  { id: 'hat', slot: 'head', en: 'hat', pt: 'chapéu', g: 'm', say: 'We wear a hat on our head.', ptSay: 'Usamos o chapéu na cabeça.', easy: true },
+  { id: 'cap', slot: 'head', en: 'cap', pt: 'boné', g: 'm', say: 'A cap keeps the sun out of your eyes.', ptSay: 'O boné protege os olhos do sol.', easy: true },
+  { id: 'beanie', slot: 'head', en: 'winter hat', pt: 'gorro', g: 'm', say: 'A winter hat keeps your head warm.', ptSay: 'O gorro esquenta a cabeça.' },
+  { id: 'glasses', slot: 'eyes', en: 'glasses', pt: 'óculos', g: 'm', pl: true, ptPl: true, say: 'Glasses help us see.', ptSay: 'Os óculos ajudam a enxergar.' },
+  { id: 'sunglasses', slot: 'eyes', en: 'sunglasses', pt: 'óculos de sol', g: 'm', pl: true, ptPl: true, say: 'Sunglasses for sunny days!', ptSay: 'Óculos de sol para os dias de sol!' },
+  { id: 'scarf', slot: 'neck', en: 'scarf', pt: 'cachecol', g: 'm', say: 'A scarf keeps your neck warm.', ptSay: 'O cachecol esquenta o pescoço.' },
+  { id: 'shirt', slot: 'torso', en: 'shirt', pt: 'camiseta', g: 'f', say: 'We wear a shirt on our body.', ptSay: 'Vestimos a camiseta no corpo.', easy: true },
+  { id: 'dress', slot: 'torso', en: 'dress', pt: 'vestido', g: 'm', say: 'What a pretty dress! Twirl around!', ptSay: 'Que vestido bonito! Dê uma voltinha!', easy: true },
+  { id: 'sweater', slot: 'torso', en: 'sweater', pt: 'suéter', g: 'm', say: 'A cozy sweater for cold days.', ptSay: 'Um suéter quentinho para os dias frios.' },
+  { id: 'coat', slot: 'torso', en: 'coat', pt: 'casaco', g: 'm', say: 'We wear a coat when it is cold outside.', ptSay: 'Usamos o casaco quando está frio lá fora.' },
+  { id: 'mittens', slot: 'hands', en: 'mittens', pt: 'luvas', g: 'f', pl: true, ptPl: true, say: 'Mittens keep your hands warm.', ptSay: 'As luvas esquentam as mãos.' },
+  { id: 'pants', slot: 'legs', en: 'pants', pt: 'calça', g: 'f', pl: true, say: 'We wear pants on our legs.', ptSay: 'Vestimos a calça nas pernas.', easy: true },
+  { id: 'shorts', slot: 'legs', en: 'shorts', pt: 'bermuda', g: 'f', pl: true, say: 'Shorts for hot sunny days!', ptSay: 'Bermuda para os dias quentes!', easy: true },
+  { id: 'skirt', slot: 'legs', en: 'skirt', pt: 'saia', g: 'f', say: 'A twirly skirt! Spin around!', ptSay: 'Uma saia que gira! Dê uma voltinha!' },
+  { id: 'shoes', slot: 'feet', en: 'shoes', pt: 'sapatos', g: 'm', pl: true, ptPl: true, say: 'We wear shoes on our feet.', ptSay: 'Usamos sapatos nos pés.', easy: true },
+  { id: 'socks', slot: 'feet', en: 'socks', pt: 'meias', g: 'f', pl: true, ptPl: true, say: 'Socks keep your toes warm.', ptSay: 'As meias esquentam os dedinhos.', easy: true },
+  { id: 'boots', slot: 'feet', en: 'boots', pt: 'botas', g: 'f', pl: true, ptPl: true, say: 'Boots for splashing in puddles!', ptSay: 'Botas para pular nas poças!' },
+];
+
+/** Where each clothing slot's callout goes on the kid. */
+const WI_SLOT_SPOTS = {
+  head: { a: [230, 24], b: [40, 40] },
+  eyes: { a: [252, 80], b: [420, 72] },
+  neck: { a: [250, 182], b: [420, 140] },
+  torso: { a: [212, 214], b: [40, 190] },
+  hands: { a: [134, 274], b: [40, 282] },
+  legs: { a: [258, 280], b: [420, 290] },
+  feet: { a: [196, 376], b: [40, 395] },
+};
+
+/** Things in the bedroom. The callout badge sits right on the thing. */
+const WI_ROOM_THINGS = [
+  { id: 'bed', en: 'bed', pt: 'cama', g: 'f', say: 'We sleep in the bed. Night night!', ptSay: 'Dormimos na cama. Boa noite!', b: [150, 252], easy: true },
+  { id: 'door', en: 'door', pt: 'porta', g: 'f', say: 'We open the door to go out. Knock knock!', ptSay: 'Abrimos a porta para sair. Toc toc!', b: [433, 108], easy: true },
+  { id: 'window', en: 'window', pt: 'janela', g: 'f', say: 'We look outside through the window.', ptSay: 'Olhamos lá fora pela janela.', b: [95, 116], easy: true },
+  { id: 'chair', en: 'chair', pt: 'cadeira', g: 'f', say: 'We sit on the chair.', ptSay: 'Sentamos na cadeira.', b: [432, 304], easy: true },
+  { id: 'lamp', en: 'lamp', pt: 'abajur', g: 'm', say: 'The lamp gives us light.', ptSay: 'O abajur dá luz.', b: [229, 122], easy: true },
+  { id: 'ball', en: 'ball', pt: 'bola', g: 'f', say: "Let's play ball! Bounce bounce!", ptSay: 'Vamos jogar bola! Quica, quica!', b: [276, 292], easy: true },
+  { id: 'teddy', en: 'teddy bear', pt: 'ursinho', g: 'm', say: 'Give the teddy bear a big hug!', ptSay: 'Dê um abraço bem forte no ursinho!', b: [172, 178], easy: true },
+  { id: 'books', en: 'books', pt: 'livros', g: 'm', pl: true, ptPl: true, say: 'We read books together!', ptSay: 'Lemos livros juntos!', b: [350, 80], easy: true },
+  { id: 'clock', en: 'clock', pt: 'relógio', g: 'm', say: 'The clock tells the time. Tick tock!', ptSay: 'O relógio mostra as horas. Tique-taque!', b: [282, 104] },
+  { id: 'pillow', en: 'pillow', pt: 'travesseiro', g: 'm', say: 'We rest our head on the pillow.', ptSay: 'Deitamos a cabeça no travesseiro.', b: [64, 186] },
+  { id: 'table', en: 'table', pt: 'mesinha', g: 'f', say: 'We put things on the table.', ptSay: 'Colocamos coisas na mesinha.', b: [229, 258] },
+  { id: 'picture', en: 'picture', pt: 'quadro', g: 'm', say: 'What a pretty picture!', ptSay: 'Que quadro bonito!', b: [209, 34] },
+  { id: 'plant', en: 'plant', pt: 'planta', g: 'f', say: 'The plant needs water and sun.', ptSay: 'A planta precisa de água e sol.', b: [284, 152] },
+  { id: 'rug', en: 'rug', pt: 'tapete', g: 'm', say: 'A soft rug to play on.', ptSay: 'Um tapete macio para brincar.', b: [300, 342] },
+  { id: 'toybox', en: 'toy box', pt: 'caixa de brinquedos', g: 'f', say: 'Toys go in the toy box! Clean up time!', ptSay: 'Os brinquedos moram na caixa! Hora de arrumar!', b: [364, 300] },
+  { id: 'curtains', en: 'curtains', pt: 'cortinas', g: 'f', pl: true, ptPl: true, say: 'We close the curtains at night.', ptSay: 'Fechamos as cortinas à noite.', b: [36, 150] },
+];
+
+/** Answers for the "What Is It For?" riddles (level 5). */
+const WI_THINGS = {
+  eyes: { emoji: '👀', en: 'eyes', pt: 'olhos' },
+  ears: { emoji: '👂', en: 'ears', pt: 'orelhas' },
+  nose: { emoji: '👃', en: 'nose', pt: 'nariz' },
+  mouth: { emoji: '👄', en: 'mouth', pt: 'boca' },
+  teeth: { emoji: '🦷', en: 'teeth', pt: 'dentes' },
+  hands: { emoji: '👏', en: 'hands', pt: 'mãos' },
+  feet: { emoji: '🦶', en: 'feet', pt: 'pés' },
+  shoes: { emoji: '👟', en: 'shoes', pt: 'sapatos' },
+  hat: { emoji: '👒', en: 'hat', pt: 'chapéu' },
+  mittens: { emoji: '🧤', en: 'mittens', pt: 'luvas' },
+  socks: { emoji: '🧦', en: 'socks', pt: 'meias' },
+  coat: { emoji: '🧥', en: 'coat', pt: 'casaco' },
+  glasses: { emoji: '👓', en: 'glasses', pt: 'óculos' },
+  pants: { emoji: '👖', en: 'pants', pt: 'calça' },
+  bed: { emoji: '🛏️', en: 'bed', pt: 'cama' },
+  chair: { emoji: '🪑', en: 'chair', pt: 'cadeira' },
+  clock: { emoji: '⏰', en: 'clock', pt: 'relógio' },
+  books: { emoji: '📚', en: 'books', pt: 'livros' },
+  teddy: { emoji: '🧸', en: 'teddy bear', pt: 'ursinho' },
+  door: { emoji: '🚪', en: 'door', pt: 'porta' },
+  window: { emoji: '🪟', en: 'window', pt: 'janela' },
+  light: { emoji: '💡', en: 'light', pt: 'luz' },
+  ball: { emoji: '⚽', en: 'ball', pt: 'bola' },
+  toothbrush: { emoji: '🪥', en: 'toothbrush', pt: 'escova de dentes' },
+  soap: { emoji: '🧼', en: 'soap', pt: 'sabonete' },
+};
+
+/**
+ * Riddles: a question and the WI_THINGS key that answers it. `avoid` lists
+ * things that would also be a fair answer, so they never show up as a
+ * "wrong" choice next to it.
+ */
+const WI_RIDDLES = [
+  { q: 'What do we see with?', ptQ: 'Com o que a gente vê?', ans: 'eyes', avoid: ['glasses'] },
+  { q: 'What do we hear with?', ptQ: 'Com o que a gente escuta?', ans: 'ears' },
+  { q: 'What do we smell flowers with?', ptQ: 'Com o que a gente cheira as flores?', ans: 'nose' },
+  { q: 'What do we eat with?', ptQ: 'Com o que a gente come?', ans: 'mouth', avoid: ['teeth'] },
+  { q: 'What do we chew with?', ptQ: 'Com o que a gente mastiga?', ans: 'teeth', avoid: ['mouth'] },
+  { q: 'What do we clap with?', ptQ: 'Com o que a gente bate palmas?', ans: 'hands', avoid: ['mittens'] },
+  { q: 'What do we walk with?', ptQ: 'Com o que a gente anda?', ans: 'feet', avoid: ['shoes', 'socks'] },
+  { q: 'What do we wear on our feet?', ptQ: 'O que a gente usa nos pés?', ans: 'shoes', avoid: ['socks'] },
+  { q: 'What do we wear on our head?', ptQ: 'O que a gente usa na cabeça?', ans: 'hat' },
+  { q: 'What keeps our hands warm?', ptQ: 'O que esquenta as nossas mãos?', ans: 'mittens', avoid: ['coat'] },
+  { q: 'What do we wear on our feet inside our shoes?', ptQ: 'O que a gente usa nos pés dentro do sapato?', ans: 'socks', avoid: ['shoes'] },
+  { q: 'What do we wear when it is cold outside?', ptQ: 'O que a gente veste quando está frio?', ans: 'coat', avoid: ['mittens', 'socks', 'pants', 'hat', 'shoes'] },
+  { q: 'What helps us see better?', ptQ: 'O que ajuda a gente a enxergar melhor?', ans: 'glasses', avoid: ['eyes', 'light', 'window'] },
+  { q: 'What do we wear on our legs?', ptQ: 'O que a gente veste nas pernas?', ans: 'pants', avoid: ['socks'] },
+  { q: 'Where do we sleep?', ptQ: 'Onde a gente dorme?', ans: 'bed' },
+  { q: 'What do we sit on?', ptQ: 'Onde a gente senta?', ans: 'chair', avoid: ['bed'] },
+  { q: 'What tells us the time?', ptQ: 'O que mostra as horas?', ans: 'clock' },
+  { q: 'What do we read?', ptQ: 'O que a gente lê?', ans: 'books' },
+  { q: 'What do we hug at bedtime?', ptQ: 'O que a gente abraça na hora de dormir?', ans: 'teddy' },
+  { q: 'What do we open to go outside?', ptQ: 'O que a gente abre para sair?', ans: 'door', avoid: ['window'] },
+  { q: 'What do we look outside through?', ptQ: 'Por onde a gente olha lá fora?', ans: 'window', avoid: ['door', 'glasses', 'eyes'] },
+  { q: 'What helps us see in the dark?', ptQ: 'O que ajuda a gente a ver no escuro?', ans: 'light', avoid: ['eyes', 'glasses'] },
+  { q: 'What do we kick and throw?', ptQ: 'O que a gente chuta e joga?', ans: 'ball' },
+  { q: 'What do we brush our teeth with?', ptQ: 'Com o que a gente escova os dentes?', ans: 'toothbrush', avoid: ['hands'] },
+  { q: 'What do we wash our hands with?', ptQ: 'Com o que a gente lava as mãos?', ans: 'soap' },
+];
+
+/**
+ * State for the current picture round.
+ * @type {{level: number, stage: HTMLElement, items: object[], numbered: object[], target: object, oops: Object<string, boolean>}|null}
+ */
+let wiState = null;
+
+/** Picks a random array element. */
+function wiAny(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+
+/** Wraps a drawing in a tappable part group (or a plain group when not live). */
+function wiG(id, live, inner) {
+  return live ? `<g class="wi-part" data-part="${id}">${inner}</g>` : `<g>${inner}</g>`;
+}
+
+/** Picks the kid's look: skin tone, hair color and style, clothes colors. */
+function wiPickLook() {
+  const colors = shuffle(WI_PALETTE);
+  return {
+    skin: wiAny(WI_SKINS),
+    hair: wiAny(WI_HAIRS),
+    style: wiAny(WI_HAIR_STYLES),
+    shirt: colors[0],
+    shorts: colors[1],
+    accent: colors[2],
+  };
+}
+
+// ── Names & speech ──
+
+/** The Portuguese article for an item: o / a / os / as. */
+function wiArt(item) {
+  return (item.g === 'f' ? 'a' : 'o') + (item.ptPl ? 's' : '');
+}
+
+/** The item's word in the current language. */
+function wiWord(item) {
+  return lang === 'pt' ? item.pt : item.en;
+}
+
+/**
+ * "Where is the nose?" / "Cadê o nariz?" — the word can be wrapped (e.g.
+ * in a highlight span) via `wrap`.
+ */
+function wiWhere(item, wrap = w => w) {
+  if (lang === 'pt') return `Cadê ${wiArt(item)} ${wrap(item.pt)}?`;
+  return `Where ${item.pl ? 'are' : 'is'} the ${wrap(item.en)}?`;
+}
+
+/** "That's the ear!" / "Essa é a orelha!" */
+function wiThatIs(item) {
+  if (lang === 'pt') {
+    const lead = item.g === 'f' ? (item.ptPl ? 'Essas são' : 'Essa é') : (item.ptPl ? 'Esses são' : 'Esse é');
+    return `${lead} ${wiArt(item)} ${item.pt}!`;
+  }
+  return `${item.pl ? 'Those are' : "That's"} the ${item.en}!`;
+}
+
+/** "Yes! The nose! Touch your nose! Beep!" */
+function wiYesSpeech(item) {
+  if (lang === 'pt') {
+    const art = wiArt(item);
+    return `Isso! ${art.charAt(0).toUpperCase() + art.slice(1)} ${item.pt}! ${item.ptSay}`;
+  }
+  return `Yes! The ${item.en}! ${item.say}`;
+}
+
+/** Speaks the current question again (speaker button / Space). */
+function wiSayPrompt() {
+  if (wiState) Audio_.speak(wiWhere(wiState.target));
+}
+
+// ── Drawings ──
+
+/**
+ * A big friendly head, drawn in its own 400×300 space (head centered at
+ * 200,155). Used full-size on the face level and scaled down onto the kid.
+ * @param {object} look
+ * @param {boolean} live - Wrap each face part in a tappable group
+ */
+function wiHeadSVG(look, live) {
+  const skin = look.skin;
+  const skinD = farmShade(skin, -0.16);
+  const hairS = `stroke="${farmShade(look.hair, -0.35)}" stroke-width="3" stroke-linejoin="round"`;
+  let s = '';
+
+  // Hair behind the head: pigtail puffs or curly volume
+  let back = '';
+  if (look.style === 'pigtails') {
+    back = `<circle cx="92" cy="118" r="32" fill="${look.hair}" ${hairS}/><circle cx="308" cy="118" r="32" fill="${look.hair}" ${hairS}/>`;
+  } else if (look.style === 'curly') {
+    back = `<ellipse cx="200" cy="138" rx="112" ry="104" fill="${look.hair}" ${hairS}/>`;
+  }
+  if (back) s += wiG('hair', live, back);
+
+  // Ears
+  s += wiG('ears', live,
+    `<ellipse cx="108" cy="168" rx="19" ry="25" fill="${skin}" ${WI_S}/><path d="M106 156 Q96 168 107 182" fill="none" stroke="${skinD}" stroke-width="4" stroke-linecap="round"/>` +
+    `<ellipse cx="292" cy="168" rx="19" ry="25" fill="${skin}" ${WI_S}/><path d="M294 156 Q304 168 293 182" fill="none" stroke="${skinD}" stroke-width="4" stroke-linecap="round"/>`);
+
+  // Face
+  s += `<ellipse cx="200" cy="155" rx="92" ry="100" fill="${skin}" ${WI_S}/>`;
+
+  // Hair on top (with bangs)
+  let front = `<path d="M106 150 C94 62 146 42 200 42 C254 42 306 62 294 150 C286 120 272 102 252 92 C238 108 214 112 196 100 C178 112 150 110 136 96 C120 108 110 128 106 150 Z" fill="${look.hair}" ${hairS}/>`;
+  if (look.style === 'curly') {
+    for (let i = 0; i <= 8; i++) {
+      const ang = Math.PI * (1.08 + i * 0.105);
+      const x = 200 + 94 * Math.cos(ang), y = 138 + 92 * Math.sin(ang);
+      front += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="23" fill="${look.hair}"/>`;
+    }
+  } else if (look.style === 'pigtails') {
+    front += `<circle cx="116" cy="100" r="9" fill="${look.accent}" ${WI_S}/><circle cx="284" cy="100" r="9" fill="${look.accent}" ${WI_S}/>`;
+  }
+  s += wiG('hair', live, front);
+
+  // Rosy cheeks (with a roomier invisible tap area)
+  s += wiG('cheeks', live,
+    `<ellipse cx="140" cy="200" rx="18" ry="11" fill="#ff8fab" opacity="0.75"/><ellipse cx="260" cy="200" rx="18" ry="11" fill="#ff8fab" opacity="0.75"/>` +
+    `<ellipse cx="140" cy="200" rx="25" ry="17" fill="transparent"/><ellipse cx="260" cy="200" rx="25" ry="17" fill="transparent"/>`);
+
+  // Chin
+  s += wiG('chin', live,
+    `<path d="M184 247 Q200 254 216 247" fill="none" stroke="${skinD}" stroke-width="3.5" stroke-linecap="round"/>` +
+    `<ellipse cx="200" cy="247" rx="36" ry="10" fill="transparent"/>`);
+
+  // Eyebrows
+  const browD = ['M140 122 Q160 106 182 118', 'M218 118 Q240 106 260 122'];
+  s += wiG('eyebrows', live, browD.map(d =>
+    `<path d="${d}" fill="none" stroke="${farmShade(look.hair, -0.15)}" stroke-width="7" stroke-linecap="round"/>` +
+    `<path d="${d}" fill="none" stroke="transparent" stroke-width="22" stroke-linecap="round"/>`).join(''));
+
+  // Eyes (they blink)
+  s += wiG('eyes', live, [162, 238].map(x =>
+    `<g class="wi-eye"><ellipse cx="${x}" cy="152" rx="16" ry="19" fill="#fff" stroke="${WI_OL}" stroke-width="3"/>` +
+    `<circle cx="${x + 2}" cy="155" r="9.5" fill="#2b1a10"/><circle cx="${x + 5.5}" cy="150" r="3.4" fill="#fff"/></g>`).join(''));
+
+  // Nose
+  s += wiG('nose', live,
+    `<ellipse cx="200" cy="190" rx="13" ry="10" fill="${skinD}" stroke="${WI_OL}" stroke-width="2.5"/>` +
+    `<ellipse cx="195" cy="186" rx="4" ry="2.5" fill="#fff" opacity="0.5"/><circle cx="200" cy="190" r="20" fill="transparent"/>`);
+
+  // Big open smile with a tongue
+  s += wiG('mouth', live,
+    `<path d="M166 208 Q200 218 234 208 Q232 239 200 240 Q168 239 166 208 Z" fill="#8e2b3a" ${WI_S}/>` +
+    `<path d="M170 211 Q200 219 230 211 L229 216 Q200 224 171 216 Z" fill="#fff"/>` +
+    `<path d="M182 232 Q191 222 200 227 Q209 222 218 232 Q200 241 182 232 Z" fill="#ff7f8f"/>`);
+  return s;
+}
+
+/** Wraps head-space drawings (head, hats, glasses) so they sit on the kid. */
+function wiOnKidHead(inner) {
+  return `<g transform="translate(230 80) scale(0.58) translate(-200 -155)">${inner}</g>`;
+}
+
+/** An arm as a thick outlined stroke (shoulder → elbow → wrist). */
+function wiLimb(d, w, fill) {
+  return `<path d="${d}" fill="none" stroke="${WI_OL}" stroke-width="${w + 6}" stroke-linecap="round" stroke-linejoin="round"/>` +
+    `<path d="${d}" fill="none" stroke="${fill}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+}
+
+const WI_ARM_L = 'M194 166 L160 216 L140 258';
+const WI_ARM_R = 'M266 166 L300 216 L320 258';
+const WI_TORSO = 'M194 160 Q230 151 266 160 L274 254 Q230 262 186 254 Z';
+const WI_SHORTS = 'M188 246 L272 246 L280 298 L236 298 L230 274 L224 298 L180 298 Z';
+
+/** Fingers for one hand (palm at cx,272); dir = -1 for the left hand, 1 for the right. */
+function wiFingers(cx, dir, skin) {
+  const tips = [[-12, 15], [-4, 20], [5, 20], [13, 15], [17, -3]];
+  return tips.map(([dx, dy]) => {
+    const x2 = cx + dx * -dir, y2 = 272 + dy;
+    return `<path d="M${cx} 272 L${x2} ${y2}" stroke="${WI_OL}" stroke-width="10" stroke-linecap="round"/>` +
+      `<path d="M${cx} 272 L${x2} ${y2}" stroke="${skin}" stroke-width="5" stroke-linecap="round"/>`;
+  }).join('');
+}
+
+/** Toes along the front of one foot centered at cx (big toe toward the middle). */
+function wiToes(cx, dir, skin) {
+  let s = '';
+  for (let i = 0; i < 5; i++) {
+    const x = cx + (i - 2) * 7 * dir;
+    s += `<circle cx="${x}" cy="383" r="${i === 0 ? 3.6 : i === 4 ? 5.4 : 4.4}" fill="${skin}" stroke="${WI_OL}" stroke-width="2"/>`;
+  }
+  return s;
+}
+
+/**
+ * The whole kid in a 460×440 picture.
+ * @param {object} look
+ * @param {'body'|'clothes'} mode - Which things are tappable: body parts, or the outfit
+ * @param {Object<string, object>} [outfit] - Clothing item per slot (clothes mode)
+ */
+function wiKidSVG(look, mode, outfit = {}) {
+  const live = mode === 'body';
+  const skin = look.skin, skinD = farmShade(skin, -0.16);
+  const has = slot => outfit[slot] ? outfit[slot].id : null;
+  const C = id => look.cloth[id];
+  let s = `<ellipse cx="230" cy="392" rx="120" ry="14" fill="rgba(0,0,0,0.12)"/>`;
+  s += '<g class="wi-kid">';
+
+  // Legs, knees, feet, toes
+  s += wiG('legs', live, wiLimb('M208 282 L205 362', 25, skin) + wiLimb('M252 282 L255 362', 25, skin));
+  s += wiG('knees', live,
+    `<path d="M199 324 Q205 330 212 324 M248 324 Q255 330 261 324" fill="none" stroke="${skinD}" stroke-width="3" stroke-linecap="round"/>` +
+    `<circle cx="205" cy="322" r="15" fill="transparent"/><circle cx="255" cy="322" r="15" fill="transparent"/>`);
+  if (mode === 'body') s += wiG('feet', live,
+    `<ellipse cx="197" cy="373" rx="22" ry="12" fill="${skin}" ${WI_S}/><ellipse cx="263" cy="373" rx="22" ry="12" fill="${skin}" ${WI_S}/>`);
+  if (mode === 'body') s += wiG('toes', live, wiToes(197, 1, skin) + wiToes(263, -1, skin) +
+    `<ellipse cx="197" cy="383" rx="22" ry="7" fill="transparent"/><ellipse cx="263" cy="383" rx="22" ry="7" fill="transparent"/>`);
+
+  // Arms, elbows, hands, fingers
+  s += wiG('arms', live, wiLimb(WI_ARM_L, 20, skin) + wiLimb(WI_ARM_R, 20, skin));
+  s += wiG('elbows', live,
+    `<path d="M154 214 Q160 220 167 216 M293 216 Q300 220 306 214" fill="none" stroke="${skinD}" stroke-width="3" stroke-linecap="round"/>` +
+    `<circle cx="160" cy="216" r="14" fill="transparent"/><circle cx="300" cy="216" r="14" fill="transparent"/>`);
+  if (!outfit.hands) s += wiG('fingers', live, wiFingers(136, -1, skin) + wiFingers(324, 1, skin) +
+    `<circle cx="130" cy="287" r="13" fill="transparent"/><circle cx="330" cy="287" r="13" fill="transparent"/>`);
+  s += wiG('hands', live, `<circle cx="136" cy="272" r="14" fill="${skin}" ${WI_S}/><circle cx="324" cy="272" r="14" fill="${skin}" ${WI_S}/>`);
+
+  // Neck
+  s += wiG('neck', live, `<rect x="216" y="128" width="28" height="38" fill="${skin}" ${WI_S}/>`);
+
+  if (mode === 'body') {
+    // A t-shirt and shorts — the tummy is the shirt's middle
+    s += `<path d="${WI_SHORTS}" fill="${look.shorts}" ${WI_S}/>`;
+    s += wiG('tummy', live,
+      `<path d="${WI_TORSO}" fill="${look.shirt}" ${WI_S}/>` +
+      `<path d="M214 158 Q230 170 246 158" fill="none" stroke="${WI_OL}" stroke-width="3" stroke-linecap="round"/>` +
+      `<path d="M230 196 l5.5 11 12 1.8 -8.7 8.5 2 12 -10.8 -5.7 -10.8 5.7 2 -12 -8.7 -8.5 12 -1.8 z" fill="${look.accent}" stroke="${WI_OL}" stroke-width="2" stroke-linejoin="round"/>`);
+    s += wiLimb('M194 164 L182 182', 22, look.shirt) + wiLimb('M266 164 L278 182', 22, look.shirt);
+    s += wiG('shoulders', live, `<circle cx="196" cy="163" r="15" fill="transparent"/><circle cx="264" cy="163" r="15" fill="transparent"/>`);
+    s += wiG('head', live, wiOnKidHead(wiHeadSVG(look, false)));
+  } else {
+    // Clothes, back to front
+    const legs = has('legs'), feet = has('feet'), torso = has('torso');
+    if (legs === 'pants') {
+      s += wiG('pants', true, `<path d="M188 246 L272 246 L278 360 L238 360 L230 284 L222 360 L182 360 Z" fill="${C('pants')}" ${WI_S}/>` +
+        `<path d="M208 252 V268 M252 252 V268" stroke="${farmShade(C('pants'), -0.25)}" stroke-width="2.5"/>`);
+    } else if (legs === 'shorts') {
+      s += wiG('shorts', true, `<path d="${WI_SHORTS}" fill="${C('shorts')}" ${WI_S}/>` +
+        `<path d="M186 290 L224 290 M236 290 L274 290" stroke="${farmShade(C('shorts'), 0.4)}" stroke-width="3"/>`);
+    } else if (legs === 'skirt') {
+      s += wiG('skirt', true, `<path d="M190 242 L270 242 L294 306 Q230 318 166 306 Z" fill="${C('skirt')}" ${WI_S}/>` +
+        `<path d="M212 246 L202 310 M230 246 V313 M248 246 L258 310" stroke="${farmShade(C('skirt'), -0.2)}" stroke-width="2.5"/>`);
+    }
+    if (feet === 'socks') {
+      const c = C('socks'), st = farmShade(c, 0.55);
+      s += wiG('socks', true, [[197, 205], [263, 255]].map(([x, lx]) =>
+        `<rect x="${lx - 14}" y="334" width="28" height="40" rx="5" fill="${c}" ${WI_S}/>` +
+        `<ellipse cx="${x}" cy="374" rx="23" ry="13" fill="${c}" ${WI_S}/>` +
+        `<path d="M${lx - 12} 344 h24 M${lx - 12} 354 h24" stroke="${st}" stroke-width="4"/>`).join(''));
+    } else if (feet === 'shoes') {
+      const c = C('shoes');
+      s += wiG('shoes', true, [197, 263].map(x =>
+        `<path d="M${x - 25} 378 Q${x - 25} 360 ${x} 359 Q${x + 25} 360 ${x + 25} 378 Z" fill="${c}" ${WI_S}/>` +
+        `<rect x="${x - 27}" y="376" width="54" height="9" rx="4.5" fill="#fff" ${WI_S}/>` +
+        `<path d="M${x - 8} 365 h16 M${x - 8} 371 h16" stroke="#fff" stroke-width="3" stroke-linecap="round"/>`).join(''));
+    } else if (feet === 'boots') {
+      const c = C('boots');
+      s += wiG('boots', true, [197, 263].map(x => {
+        const sx = x + (x < 230 ? 8 : -8);
+        return `<path d="M${sx - 16} 326 H${sx + 16} V362 Q${x + 26} 362 ${x + 26} 378 V386 H${x - 26} V376 Q${x - 26} 362 ${sx - 16} 360 Z" fill="${c}" ${WI_S}/>` +
+          `<rect x="${sx - 18}" y="322" width="36" height="10" rx="4" fill="${farmShade(c, -0.25)}" ${WI_S}/>`;
+      }).join(''));
+    }
+
+    if (torso === 'shirt') {
+      const c = C('shirt');
+      s += wiG('shirt', true, `<path d="${WI_TORSO}" fill="${c}" ${WI_S}/>` +
+        wiLimb('M194 164 L182 182', 22, c) + wiLimb('M266 164 L278 182', 22, c) +
+        `<path d="M214 158 Q230 170 246 158" fill="none" stroke="${WI_OL}" stroke-width="3" stroke-linecap="round"/>` +
+        `<circle cx="230" cy="212" r="13" fill="${farmShade(c, 0.5)}" stroke="${WI_OL}" stroke-width="2"/>`);
+    } else if (torso === 'sweater') {
+      const c = C('sweater'), st = farmShade(c, 0.45);
+      s += wiG('sweater', true, wiLimb('M194 166 L160 216 L143 252', 22, c) + wiLimb('M266 166 L300 216 L317 252', 22, c) +
+        `<path d="${WI_TORSO}" fill="${c}" ${WI_S}/>` +
+        `<path d="M190 200 H270 M189 214 H271" stroke="${st}" stroke-width="6"/>` +
+        `<path d="M188 244 Q230 252 272 244" fill="none" stroke="${farmShade(c, -0.2)}" stroke-width="5"/>` +
+        `<path d="M212 157 Q230 172 248 157" fill="none" stroke="${WI_OL}" stroke-width="3" stroke-linecap="round"/>`);
+    } else if (torso === 'coat') {
+      const c = C('coat');
+      s += wiG('coat', true, wiLimb('M194 166 L160 216 L143 252', 23, c) + wiLimb('M266 166 L300 216 L317 252', 23, c) +
+        `<path d="M192 157 Q230 148 268 157 L280 272 Q230 280 180 272 Z" fill="${c}" ${WI_S}/>` +
+        `<path d="M230 160 V276" stroke="${WI_OL}" stroke-width="2.5"/>` +
+        `<path d="M212 156 L230 180 L248 156" fill="${farmShade(c, -0.2)}" ${WI_S}/>` +
+        [198, 228, 258].map(y => `<circle cx="240" cy="${y}" r="5" fill="${farmShade(c, 0.55)}" stroke="${WI_OL}" stroke-width="2"/>`).join('') +
+        `<rect x="196" y="236" width="20" height="16" rx="3" fill="${farmShade(c, -0.15)}" stroke="${WI_OL}" stroke-width="2"/>`);
+    } else if (torso === 'dress') {
+      const c = C('dress'), dot = farmShade(c, 0.55);
+      let dots = '';
+      [[196, 262], [222, 284], [248, 266], [272, 290], [210, 304], [236, 306], [188, 290], [262, 304], [230, 186], [214, 206], [246, 208]]
+        .forEach(([x, y]) => { dots += `<circle cx="${x}" cy="${y}" r="4.5" fill="${dot}"/>`; });
+      s += wiG('dress', true, wiLimb('M194 164 L182 182', 22, c) + wiLimb('M266 164 L278 182', 22, c) +
+        `<path d="M196 232 L264 232 L302 312 Q230 326 158 312 Z" fill="${c}" ${WI_S}/>` +
+        `<path d="M194 160 Q230 151 266 160 L264 236 L196 236 Z" fill="${c}" ${WI_S}/>` + dots +
+        `<rect x="194" y="228" width="72" height="11" rx="5" fill="${look.accent}" ${WI_S}/>` +
+        `<path d="M214 158 Q230 170 246 158" fill="none" stroke="${WI_OL}" stroke-width="3" stroke-linecap="round"/>`);
+    }
+
+    if (has('hands') === 'mittens') {
+      const c = C('mittens');
+      s += wiG('mittens', true, [[136, -1], [324, 1]].map(([x, d]) =>
+        `<ellipse cx="${x - 14 * d}" cy="266" rx="7" ry="10" transform="rotate(${-30 * d} ${x - 14 * d} 266)" fill="${c}" ${WI_S}/>` +
+        `<ellipse cx="${x}" cy="276" rx="16" ry="20" fill="${c}" ${WI_S}/>` +
+        `<rect x="${x - 15}" y="252" width="30" height="10" rx="4" fill="${farmShade(c, 0.5)}" ${WI_S}/>`).join(''));
+    }
+
+    // Head (not tappable here) and the things worn on it
+    s += wiOnKidHead(wiHeadSVG(look, false));
+
+    if (has('neck') === 'scarf') {
+      const c = C('scarf'), st = farmShade(c, 0.5);
+      s += wiG('scarf', true,
+        `<path d="M240 152 L262 154 L258 214 L238 212 Z" fill="${c}" ${WI_S}/>` +
+        `<path d="M240 172 L260 173 M239 192 L259 193" stroke="${st}" stroke-width="5"/>` +
+        `<path d="M241 212 v8 M247 213 v8 M253 213 v8" stroke="${c}" stroke-width="3" stroke-linecap="round"/>` +
+        `<path d="M198 140 Q230 156 262 140 L264 160 Q230 176 196 160 Z" fill="${c}" ${WI_S}/>` +
+        `<path d="M214 146 L214 166 M246 146 L246 166" stroke="${st}" stroke-width="5"/>`);
+    }
+
+    const eyes = has('eyes');
+    if (eyes) {
+      const c = C(eyes), sun = eyes === 'sunglasses';
+      const lens = sun ? 'fill="#1d1d2b" fill-opacity="0.9"' : 'fill="#dff6ff" fill-opacity="0.35"';
+      s += wiG(eyes, true, wiOnKidHead(
+        `<path d="M134 146 L108 140 M266 146 L292 140" stroke="${c}" stroke-width="7" stroke-linecap="round"/>` +
+        [162, 238].map(x => `<circle cx="${x}" cy="152" r="28" ${lens} stroke="${c}" stroke-width="8"/>` +
+          (sun ? `<path d="M${x - 14} 142 L${x - 4} 134" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity="0.7"/>` : '')).join('') +
+        `<path d="M190 148 Q200 138 210 148" fill="none" stroke="${c}" stroke-width="7" stroke-linecap="round"/>`));
+    }
+
+    const head = has('head');
+    if (head === 'hat') {
+      const c = C('hat');
+      s += wiG('hat', true, wiOnKidHead(
+        `<ellipse cx="200" cy="84" rx="150" ry="30" fill="${c}" ${WI_S}/>` +
+        `<path d="M118 86 Q118 6 200 6 Q282 6 282 86 Z" fill="${c}" ${WI_S}/>` +
+        `<path d="M119 62 Q200 48 281 62 L282 84 Q200 70 118 84 Z" fill="${look.accent}" ${WI_S}/>` +
+        `<circle cx="260" cy="66" r="10" fill="#fff" ${WI_S}/><circle cx="260" cy="66" r="4" fill="#f1c40f"/>`));
+    } else if (head === 'cap') {
+      const c = C('cap');
+      s += wiG('cap', true, wiOnKidHead(
+        `<path d="M104 100 Q100 24 200 22 Q300 24 296 100 Z" fill="${c}" ${WI_S}/>` +
+        `<path d="M200 24 V98" stroke="${farmShade(c, -0.25)}" stroke-width="3"/>` +
+        `<path d="M92 104 Q200 78 308 104 Q306 124 200 116 Q94 124 92 104 Z" fill="${farmShade(c, -0.22)}" ${WI_S}/>` +
+        `<circle cx="200" cy="22" r="9" fill="${farmShade(c, -0.22)}" ${WI_S}/>`));
+    } else if (head === 'beanie') {
+      const c = C('beanie'), band = farmShade(c, 0.45);
+      s += wiG('beanie', true, wiOnKidHead(
+        `<path d="M104 112 Q98 22 200 20 Q302 22 296 112 Z" fill="${c}" ${WI_S}/>` +
+        `<path d="M96 92 Q200 76 304 92 L304 122 Q200 106 96 122 Z" fill="${band}" ${WI_S}/>` +
+        [120, 145, 170, 195, 220, 245, 270].map(x => `<path d="M${x + 5} 89 V${x < 200 ? 117 : 115}" stroke="${farmShade(band, -0.15)}" stroke-width="3"/>`).join('') +
+        `<circle cx="200" cy="16" r="24" fill="${band}" ${WI_S}/>`));
+    }
+  }
+  s += '</g>';
+  return `<g transform="translate(0 ${WI_KID_DY})">${s}</g>`;
+}
+
+/**
+ * The bedroom picture (480×360). Every thing in it is tappable.
+ * @param {object} look - Supplies a few random colors
+ */
+function wiRoomSVG(look) {
+  const c = look.cloth;
+  const L = id => `class="wi-part" data-part="${id}"`;
+  let s = '';
+  // Wall, wallpaper dots, floor boards, baseboard
+  s += `<rect x="0" y="0" width="480" height="246" fill="${look.wall}"/>`;
+  for (let y = 18; y < 240; y += 36) {
+    for (let x = (y / 36) % 2 ? 30 : 12; x < 480; x += 36) s += `<circle cx="${x}" cy="${y}" r="3" fill="#fff" opacity="0.45"/>`;
+  }
+  s += `<rect x="0" y="246" width="480" height="114" fill="#deb07a"/>`;
+  [268, 296, 328].forEach(y => { s += `<path d="M0 ${y} H480" stroke="#c48e58" stroke-width="2"/>`; });
+  s += `<rect x="0" y="240" width="480" height="9" fill="#fff" stroke="#d9cfc4" stroke-width="1.5"/>`;
+
+  // Window with sky, sun and a cloud
+  s += `<g ${L('window')}><rect x="40" y="38" width="110" height="102" rx="4" fill="#fff" ${WI_S}/>` +
+    `<rect x="48" y="46" width="94" height="86" fill="#aee2ff"/><circle cx="122" cy="68" r="12" fill="#ffd54f"/>` +
+    `<path d="M62 104 q0 -12 12 -12 q4 -10 16 -6 q12 0 10 12 q8 2 6 10 h-44 z" fill="#fff"/>` +
+    `<path d="M95 46 V132 M48 89 H142" stroke="#fff" stroke-width="6"/><rect x="48" y="46" width="94" height="86" fill="none" stroke="${WI_OL}" stroke-width="2"/>` +
+    `<rect x="32" y="138" width="126" height="10" rx="3" fill="#fff" ${WI_S}/></g>`;
+  // Curtains on a rod
+  s += `<g ${L('curtains')}><path d="M20 30 H170" stroke="${WI_OL}" stroke-width="5" stroke-linecap="round"/>` +
+    `<circle cx="18" cy="30" r="6" fill="#f1c40f" ${WI_S}/><circle cx="172" cy="30" r="6" fill="#f1c40f" ${WI_S}/>` +
+    `<path d="M24 32 H62 Q54 80 64 118 Q44 128 52 168 H26 Q22 100 24 32 Z" fill="${c.curtains}" ${WI_S}/>` +
+    `<path d="M166 32 H128 Q136 80 126 118 Q146 128 138 168 H164 Q168 100 166 32 Z" fill="${c.curtains}" ${WI_S}/>` +
+    `<path d="M36 40 Q34 90 38 160 M154 40 Q156 90 152 160" stroke="${farmShade(c.curtains, -0.2)}" stroke-width="3" fill="none"/></g>`;
+  // Picture on the wall
+  s += `<g ${L('picture')}><rect x="180" y="48" width="58" height="50" rx="3" fill="#d4a017" ${WI_S}/>` +
+    `<rect x="187" y="55" width="44" height="36" fill="#e8f8ff"/><path d="M187 91 L202 70 L213 82 L220 74 L231 91 Z" fill="#6ab04c"/>` +
+    `<circle cx="222" cy="63" r="5" fill="#ff7f50"/><rect x="187" y="55" width="44" height="36" fill="none" stroke="${WI_OL}" stroke-width="2"/></g>`;
+  // Clock
+  s += `<g ${L('clock')}><circle cx="282" cy="60" r="27" fill="${c.clock}" ${WI_S}/><circle cx="282" cy="60" r="20" fill="#fff" stroke="${WI_OL}" stroke-width="2"/>` +
+    [0, 1, 2, 3].map(i => { const a = i * Math.PI / 2; return `<circle cx="${(282 + 15 * Math.cos(a)).toFixed(1)}" cy="${(60 + 15 * Math.sin(a)).toFixed(1)}" r="2" fill="${WI_OL}"/>`; }).join('') +
+    `<path d="M282 60 V47 M282 60 L292 64" stroke="${WI_OL}" stroke-width="3" stroke-linecap="round"/><circle cx="282" cy="60" r="3" fill="#e74c3c"/></g>`;
+  // Bookshelf full of books
+  let books = '';
+  [[100, 136], [146, 182], [192, 228]].forEach(([top, bot], row) => {
+    let x = 324;
+    let k = row;
+    while (x < 372) {
+      const w = 7 + ((k * 5) % 6);
+      if (x + w > 376) break;
+      const h = bot - top - 4 - ((k * 7) % 9);
+      books += `<rect x="${x}" y="${bot - h}" width="${w}" height="${h}" rx="1.5" fill="${WI_PALETTE[k % WI_PALETTE.length]}" stroke="${WI_OL}" stroke-width="1.5"/>`;
+      x += w + 1;
+      k += 3;
+    }
+  });
+  s += `<g ${L('books')}><rect x="316" y="90" width="66" height="156" rx="3" fill="#a66b3d" ${WI_S}/>` +
+    `<rect x="322" y="96" width="54" height="144" fill="#7a4a26"/>` + books +
+    `<path d="M322 136 H376 M322 182 H376 M322 228 H376" stroke="#a66b3d" stroke-width="5"/></g>`;
+  // Door
+  s += `<g ${L('door')}><rect x="398" y="68" width="70" height="178" rx="3" fill="${c.door}" ${WI_S}/>` +
+    `<rect x="408" y="80" width="50" height="62" rx="3" fill="none" stroke="${farmShade(c.door, -0.25)}" stroke-width="3"/>` +
+    `<rect x="408" y="154" width="50" height="78" rx="3" fill="none" stroke="${farmShade(c.door, -0.25)}" stroke-width="3"/>` +
+    `<circle cx="410" cy="156" r="6" fill="#f1c40f" ${WI_S}/></g>`;
+  // Plant
+  s += `<g ${L('plant')}><path d="M284 222 Q262 196 266 176 Q282 190 284 222 M284 222 Q300 192 306 180 Q306 204 284 222 M284 222 Q276 186 290 168 Q296 196 284 222" fill="#43a047" ${WI_S}/>` +
+    `<path d="M268 220 H300 L296 254 H272 Z" fill="#d35400" ${WI_S}/><rect x="265" y="216" width="38" height="9" rx="3" fill="#e67e22" ${WI_S}/></g>`;
+  // Bed (with blanket), then pillow and teddy on top
+  s += `<g ${L('bed')}><rect x="12" y="150" width="24" height="140" rx="10" fill="#a66b3d" ${WI_S}/>` +
+    `<rect x="178" y="200" width="18" height="90" rx="8" fill="#a66b3d" ${WI_S}/>` +
+    `<rect x="30" y="222" width="152" height="28" rx="6" fill="#fff" ${WI_S}/>` +
+    `<rect x="30" y="248" width="152" height="22" rx="4" fill="#a66b3d" ${WI_S}/>` +
+    `<path d="M96 214 H176 Q184 214 184 224 V262 Q184 270 176 270 H96 Z" fill="${c.blanket}" ${WI_S}/>` +
+    `<path d="M110 222 v40 M126 222 v40 M142 222 v40 M158 222 v40" stroke="${farmShade(c.blanket, 0.35)}" stroke-width="4"/></g>`;
+  s += `<g ${L('pillow')}><path d="M40 222 Q38 204 50 202 H86 Q98 204 96 222 Q68 228 40 222 Z" fill="#fdfdfd" ${WI_S}/>` +
+    `<path d="M52 210 Q68 214 84 210" stroke="#d6dde3" stroke-width="2.5" fill="none"/></g>`;
+  const bear = '#b9773d', bearL = '#e6b98a';
+  s += `<g ${L('teddy')}><circle cx="130" cy="174" r="7" fill="${bear}" ${WI_S}/><circle cx="152" cy="174" r="7" fill="${bear}" ${WI_S}/>` +
+    `<ellipse cx="141" cy="203" rx="17" ry="15" fill="${bear}" ${WI_S}/><ellipse cx="141" cy="206" rx="9" ry="8" fill="${bearL}"/>` +
+    `<circle cx="141" cy="183" r="14" fill="${bear}" ${WI_S}/><ellipse cx="141" cy="188" rx="6.5" ry="5" fill="${bearL}"/>` +
+    `<circle cx="136" cy="180" r="2" fill="${WI_OL}"/><circle cx="146" cy="180" r="2" fill="${WI_OL}"/><circle cx="141" cy="186" r="2.2" fill="${WI_OL}"/>` +
+    `<path d="M136 195 L141 199 L146 195 L141 192 Z" fill="${look.accent}" stroke="${WI_OL}" stroke-width="1.5"/></g>`;
+  // Nightstand table and lamp
+  s += `<g ${L('table')}><rect x="204" y="208" width="50" height="58" rx="4" fill="#c58a52" ${WI_S}/>` +
+    `<rect x="198" y="200" width="62" height="10" rx="3" fill="#a66b3d" ${WI_S}/>` +
+    `<rect x="212" y="224" width="34" height="18" rx="3" fill="none" stroke="${WI_OL}" stroke-width="2"/><circle cx="229" cy="233" r="2.5" fill="${WI_OL}"/>` +
+    `<path d="M208 266 V280 M250 266 V280" stroke="${WI_OL}" stroke-width="5" stroke-linecap="round"/></g>`;
+  s += `<g ${L('lamp')}><ellipse cx="229" cy="168" rx="34" ry="16" fill="#fff59d" opacity="0.5"/>` +
+    `<ellipse cx="229" cy="198" rx="14" ry="4" fill="${farmShade(c.lamp, -0.3)}" ${WI_S}/><rect x="226" y="164" width="6" height="34" fill="#888" stroke="${WI_OL}" stroke-width="1.5"/>` +
+    `<path d="M212 138 H246 L256 168 H202 Z" fill="${c.lamp}" ${WI_S}/></g>`;
+  // Rug, ball, toy box, chair
+  s += `<g ${L('rug')}><ellipse cx="300" cy="318" rx="112" ry="30" fill="${c.rug}" ${WI_S}/>` +
+    `<ellipse cx="300" cy="318" rx="84" ry="20" fill="none" stroke="${farmShade(c.rug, 0.45)}" stroke-width="5"/>` +
+    `<ellipse cx="300" cy="318" rx="52" ry="11" fill="none" stroke="${farmShade(c.rug, 0.45)}" stroke-width="5"/></g>`;
+  s += `<g ${L('toybox')}><rect x="330" y="268" width="68" height="52" rx="4" fill="${c.toybox}" ${WI_S}/>` +
+    `<rect x="372" y="250" width="18" height="18" fill="#f1c40f" ${WI_S}/>` +
+    `<path d="M346 268 l5 -14 5 14" fill="#e74c3c" ${WI_S}/>` +
+    `<rect x="326" y="262" width="76" height="12" rx="4" fill="${farmShade(c.toybox, -0.2)}" ${WI_S}/>` +
+    `<path d="M364 290 l4 8 9 1 -6.5 6 1.5 9 -8 -4.5 -8 4.5 1.5 -9 -6.5 -6 9 -1 z" fill="#fff" opacity="0.85"/></g>`;
+  s += `<g ${L('ball')}><circle cx="252" cy="310" r="18" fill="#fff" ${WI_S}/>` +
+    `<path d="M252 292 A18 18 0 0 1 270 310 L252 310 Z" fill="#e74c3c"/><path d="M252 310 L234 310 A18 18 0 0 0 252 328 Z" fill="#3498db"/>` +
+    `<path d="M270 310 A18 18 0 0 1 252 328 L252 310 Z" fill="#f1c40f"/><circle cx="252" cy="310" r="18" fill="none" stroke="${WI_OL}" stroke-width="3"/>` +
+    `<circle cx="252" cy="310" r="4" fill="#fff" stroke="${WI_OL}" stroke-width="1.5"/></g>`;
+  s += `<g ${L('chair')}><rect x="446" y="196" width="14" height="88" rx="5" fill="${c.chair}" ${WI_S}/>` +
+    `<rect x="404" y="270" width="62" height="14" rx="5" fill="${c.chair}" ${WI_S}/>` +
+    `<path d="M410 284 V340 M458 284 V340" stroke="${WI_OL}" stroke-width="9" stroke-linecap="round"/>` +
+    `<path d="M410 284 V340 M458 284 V340" stroke="${farmShade(c.chair, -0.2)}" stroke-width="4" stroke-linecap="round"/>` +
+    `<rect x="402" y="300" width="64" height="40" fill="transparent"/></g>`;
+  return s;
+}
+
+// ── Rounds ──
+
+/**
+ * Sets up a Where Is It? round. Levels: 1 My Face, 2 My Body, 3 Get
+ * Dressed, 4 My Room (tap the thing in a picture), 5 What Is It For?
+ * (riddles with picture choices). Pictures show the easy words before 3
+ * stars and every word after.
+ */
+function whereisRound() {
+  const level = getLevel('whereis');
+  if (level >= 4) { wiState = null; wiRiddleRound(); return; }
+  const hard = stars >= 3;
+  const look = wiPickLook();
+  const cols = shuffle(WI_PALETTE);
+  look.cloth = {};
+  [...WI_CLOTHES, ...WI_ROOM_THINGS, { id: 'blanket' }].forEach((it, i) => { look.cloth[it.id] = cols[i % cols.length]; });
+  // Clothes worn together should not share a color
+  const outfitCols = shuffle(WI_PALETTE);
+
+  let items, pool, svg, w, h, kind;
+  if (level === 0) {
+    kind = 'face'; w = 400; h = 300;
+    items = WI_FACE_PARTS;
+    pool = hard ? items : items.filter(p => p.easy);
+    svg = `<rect x="68" y="262" width="264" height="60" rx="30" fill="${look.shirt}" ${WI_S}/>` +
+      wiG('neck', true, `<rect x="174" y="226" width="52" height="56" fill="${look.skin}" ${WI_S}/>`) +
+      `<path d="M174 268 Q200 284 226 268" fill="none" stroke="${WI_OL}" stroke-width="3" stroke-linecap="round"/>` +
+      wiHeadSVG(look, true);
+  } else if (level === 1) {
+    kind = 'body'; w = 460; h = 440;
+    items = WI_BODY_PARTS;
+    pool = hard ? items : items.filter(p => p.easy);
+    svg = wiKidSVG(look, 'body');
+  } else if (level === 2) {
+    kind = 'clothes'; w = 460; h = 440;
+    const all = hard ? WI_CLOTHES : WI_CLOTHES.filter(c => c.easy);
+    const target = wiAny(all);
+    const bySlot = slot => all.filter(c => c.slot === slot);
+    const outfit = { [target.slot]: target };
+    if (!outfit.torso) outfit.torso = wiAny(bySlot('torso').filter(c => !(outfit.legs && c.id === 'dress')));
+    if (!outfit.legs && outfit.torso.id !== 'dress') outfit.legs = wiAny(bySlot('legs'));
+    if (!outfit.head) outfit.head = wiAny(bySlot('head'));
+    if (!outfit.feet) outfit.feet = wiAny(bySlot('feet'));
+    // Extras: glasses, scarf, mittens (always enough to number four things)
+    const extras = shuffle(['eyes', 'neck', 'hands'].filter(sl => !outfit[sl]));
+    extras.forEach(sl => {
+      if (Math.random() < (hard ? 0.5 : 0.2) || Object.keys(outfit).length < 4) {
+        outfit[sl] = wiAny(WI_CLOTHES.filter(c => c.slot === sl));
+      }
+    });
+    items = Object.values(outfit).map(it => ({ ...it, ...WI_SLOT_SPOTS[it.slot] }));
+    items.forEach((it, i) => { look.cloth[it.id] = outfitCols[i % outfitCols.length]; });
+    pool = items.filter(it => it.id === target.id);
+    svg = wiKidSVG(look, 'clothes', outfit);
+  } else {
+    kind = 'room'; w = 480; h = 360;
+    look.wall = wiAny(['#ffe9d6', '#e3f2fd', '#e8f5e9', '#fff6c9', '#f3e5f5']);
+    items = WI_ROOM_THINGS;
+    pool = hard ? items : items.filter(p => p.easy);
+    svg = wiRoomSVG(look);
+  }
+
+  const target = wiAny(pool);
+  const distractPool = (level === 2 || hard) ? items : items.filter(p => p.easy);
+  const numbered = shuffle([target, ...shuffle(distractPool.filter(p => p.id !== target.id)).slice(0, 3)]);
+
+  // Callout lines from each number to its thing
+  let leads = '';
+  numbered.forEach(it => {
+    if (!it.a) return;
+    const dy = (kind === 'body' || kind === 'clothes') ? WI_KID_DY : 0;
+    const [ax, ay] = [it.a[0], it.a[1] + dy], [bx, by] = [it.b[0], it.b[1] + dy];
+    leads += `<path d="M${bx} ${by} L${ax} ${ay}" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity="0.9"/>` +
+      `<path d="M${bx} ${by} L${ax} ${ay}" stroke="#6c5ce7" stroke-width="2.5" stroke-dasharray="6 5" stroke-linecap="round"/>` +
+      `<circle cx="${ax}" cy="${ay}" r="5" fill="#fff" stroke="#6c5ce7" stroke-width="2.5"/>`;
+  });
+
+  let html = `<div class="wi-stage wi-${kind}" id="wi-stage" style="--ar:${(w / h).toFixed(4)}">`;
+  html += `<svg class="wi-svg" viewBox="0 0 ${w} ${h}" aria-hidden="true">${svg}<g class="wi-leads">${leads}</g></svg>`;
+  numbered.forEach((it, i) => {
+    const dy = (kind === 'body' || kind === 'clothes') ? WI_KID_DY : 0;
+    const left = (it.b[0] / w * 100).toFixed(2), top = ((it.b[1] + dy) / h * 100).toFixed(2);
+    html += `<button class="wi-badge" data-part="${it.id}" style="left:${left}%;top:${top}%" aria-label="${i + 1}">${keycapHTML(String(i + 1))}</button>`;
+  });
+  html += '</div>';
+  extraArea.innerHTML = html;
+
+  const stage = extraArea.querySelector('#wi-stage');
+  wiState = { level, stage, items, numbered, target, kind, w, h, oops: {} };
+  stage.addEventListener('pointerdown', wiPointer);
+
+  promptEmoji.textContent = '';
+  promptText.innerHTML = wiWhere(target, word => `<span class="prompt-highlight wi-word">${word}</span>`) +
+    ' <button class="farm-say" aria-label="say again">🔊</button>';
+  promptText.querySelector('.farm-say').addEventListener('click', wiSayPrompt);
+  choicesEl.className = 'choices';
+  choicesEl.innerHTML = '';
+
+  setKeyHint(t('wiHint'));
+  setTimeout(() => {
+    if (currentGame === 'whereis' && wiState && wiState.stage === stage) wiSayPrompt();
+  }, 300);
+}
+
+/**
+ * Touch/click on the picture: the topmost tappable thing under the finger
+ * (a callout badge or a drawn part). Taps on plain background are ignored.
+ * @param {PointerEvent} e
+ */
+function wiPointer(e) {
+  if (inputLocked || !wiState) return;
+  const el = document.elementFromPoint(e.clientX, e.clientY);
+  const hit = el && el.closest && el.closest('.wi-badge, .wi-part');
+  if (!hit || !wiState.stage.contains(hit)) return;
+  e.preventDefault();
+  wiPick(hit.dataset.part);
+}
+
+/**
+ * Keys in a Where Is It? picture round: 1-4 pick a numbered thing, Space
+ * repeats the question.
+ * @param {string} key
+ */
+function handleWhereisKey(key) {
+  if (!wiState) return;
+  if (key === ' ') { wiSayPrompt(); return; }
+  const n = parseInt(key);
+  if (n >= 1 && n <= wiState.numbered.length) wiPick(wiState.numbered[n - 1].id);
+}
+
+/** Sprinkles a few sparkles at a point on the stage (percent coordinates). */
+function wiSparkle(stage, left, top) {
+  ['✨', '⭐', '✨', '💫'].forEach((ch, i) => {
+    const sp = document.createElement('span');
+    sp.className = 'wi-sparkle';
+    sp.textContent = ch;
+    sp.style.left = left + '%';
+    sp.style.top = top + '%';
+    const ang = (i / 4) * Math.PI * 2 + 0.4;
+    sp.style.setProperty('--dx', (Math.cos(ang) * 46).toFixed(0) + 'px');
+    sp.style.setProperty('--dy', (Math.sin(ang) * 46).toFixed(0) + 'px');
+    stage.appendChild(sp);
+    setTimeout(() => sp.remove(), 1200);
+  });
+}
+
+/**
+ * Checks a picked thing. Right: it glows and sparkles, a star is earned,
+ * and the child hears something to do ("Touch your nose!") or a fact.
+ * Wrong: it wiggles and is named ("That's the ear! Where is the nose?").
+ * @param {string} id
+ */
+function wiPick(id) {
+  if (inputLocked || !wiState) return;
+  const st = wiState;
+  const item = st.items.find(it => it.id === id);
+  if (!item) return;
+  const parts = st.stage.querySelectorAll(`.wi-part[data-part="${id}"]`);
+  const badge = st.stage.querySelector(`.wi-badge[data-part="${id}"]`);
+  const keycap = badge && badge.querySelector('.keycap');
+  if (keycap) {
+    keycap.classList.add('pressed-anim');
+    setTimeout(() => keycap.classList.remove('pressed-anim'), 150);
+  }
+
+  if (id === st.target.id) {
+    inputLocked = true;
+    parts.forEach(p => p.classList.add('wi-yes'));
+    if (badge) badge.classList.add('wi-badge-yes');
+    st.stage.classList.add('wi-happy');
+    const dy = (st.kind === 'body' || st.kind === 'clothes') ? WI_KID_DY : 0;
+    const pt = item.a || item.b;
+    wiSparkle(st.stage, pt[0] / st.w * 100, (pt[1] + dy) / st.h * 100);
+    Audio_.correct();
+    showCelebration();
+    earnStar();
+    setTimeout(() => Audio_.speak(wiYesSpeech(item)), 400);
+    setTimeout(() => {
+      Audio_.celebration();
+      if (stars < MAX_STARS) {
+        setTimeout(() => {
+          if (currentGame === 'whereis' && wiState === st) {
+            inputLocked = false;
+            nextRound();
+          }
+        }, 2300);
+      }
+    }, 900);
+  } else {
+    if (st.oops[id]) return; // ignore rapid repeat taps on the same thing
+    st.oops[id] = true;
+    parts.forEach(p => p.classList.add('wi-no'));
+    if (badge) badge.classList.add('wi-badge-no');
+    Audio_.wrong();
+    resetStreak();
+    setTimeout(() => Audio_.speak(wiThatIs(item) + ' ' + wiWhere(st.target)), 300);
+    setTimeout(() => {
+      st.oops[id] = false;
+      parts.forEach(p => p.classList.remove('wi-no'));
+      if (badge) badge.classList.remove('wi-badge-no');
+    }, 900);
+  }
+}
+
+/** Ends a Where Is It? session (called from goHome). */
+function wiEndSession() {
+  wiState = null;
+}
+
+/**
+ * Level 5 — What Is It For? A riddle ("What do we see with?") and four
+ * picture choices from the body, clothes and home.
+ */
+function wiRiddleRound() {
+  const r = wiAny(WI_RIDDLES);
+  const answer = WI_THINGS[r.ans];
+  const avoid = r.avoid || [];
+  const others = shuffle(Object.keys(WI_THINGS).filter(k => k !== r.ans && !avoid.includes(k))).slice(0, 3).map(k => WI_THINGS[k]);
+  const options = shuffle([answer, ...others]);
+  const correctIdx = options.indexOf(answer);
+  const q = lang === 'pt' ? r.ptQ : r.q;
+
+  promptEmoji.textContent = '🤔';
+  promptText.textContent = q;
+  extraArea.innerHTML = '';
+  activeKeyMap = {};
+  choicesEl.className = 'choices';
+  choicesEl.innerHTML = '';
+  options.forEach((opt, i) => {
+    const keyNum = String(i + 1);
+    const btn = document.createElement('button');
+    btn.className = 'choice-btn';
+    btn.dataset.key = keyNum;
+    btn.innerHTML = '<span class="choice-visual">' + opt.emoji + '</span>' + bilingualLabel(opt.en, opt.pt) +
+      '<span class="choice-keycap">' + keycapHTML(keyNum) + '</span>';
+    btn.addEventListener('click', () => handleAnswer(i, correctIdx));
+    choicesEl.appendChild(btn);
+    activeKeyMap[keyNum] = i;
+  });
+  correctKey = String(correctIdx + 1);
+  setKeyHint(q);
+  setTimeout(() => Audio_.speak(q), 300);
 }
