@@ -182,6 +182,13 @@ const GAME_LEVELS = {
         { name: 'Nine Pieces', ptName: 'Nove Peças', desc: '9 pieces, faint guide', ptDesc: '9 peças, guia clarinho', emoji: '🔍' },
         { name: 'Twelve Pieces', ptName: 'Doze Peças', desc: '12 pieces, no guide!', ptDesc: '12 peças, sem guia!', emoji: '🏆' },
     ],
+    trace: [
+        { name: 'Lines & Curves', ptName: 'Linhas e Curvas', desc: 'Lines, waves & zigzags', ptDesc: 'Linhas, ondas e zigue-zagues', emoji: '〰️' },
+        { name: 'Shapes', ptName: 'Formas', desc: 'Circle, square, star…', ptDesc: 'Círculo, quadrado, estrela…', emoji: '⭐' },
+        { name: 'Numbers', ptName: 'Números', desc: 'Trace 0-9', ptDesc: 'Trace 0-9', emoji: '🔢' },
+        { name: 'Big Letters', ptName: 'Letras Grandes', desc: 'A B C', ptDesc: 'A B C', emoji: '🔠' },
+        { name: 'Little Letters', ptName: 'Letras Pequenas', desc: 'a b c', ptDesc: 'a b c', emoji: '🔡' },
+    ],
 };
 
 /**
@@ -243,6 +250,7 @@ function goHome() {
     if (typeof farmEndSession === 'function') farmEndSession();
     if (typeof balloonEndSession === 'function') balloonEndSession();
     if (typeof pzEndSession === 'function') pzEndSession();
+    if (typeof trEndSession === 'function') trEndSession();
     updateHomeLevelBadges();
     startHomeTips();
 }
@@ -262,6 +270,8 @@ function toggleLang() {
     if (currentGame) {
         // A puzzle in progress just re-labels instead of starting over
         if (currentGame === 'puzzle' && typeof pzRelabel === 'function') pzRelabel();
+        // …and so does a figure being traced
+        else if (currentGame === 'trace' && typeof trRelabel === 'function') trRelabel();
         else nextRound();
     }
 }
@@ -361,6 +371,7 @@ const GAME_TINTS = {
     rhymes: '#3dc1d3', memory: '#fd79a8', opposites: '#5DADE2', reading: '#e17055', geometry: '#E8A0BF', korean: '#C0392B',
     numberfun: '#6c5ce7', takeaway: '#16a085', fixword: '#a29bfe', portuguese: '#009c3b',
     wordsearch: '#a3cb38', farm: '#d35400', balloons: '#ff4757', puzzle: '#0984e3',
+    trace: '#ffb142',
 };
 
 function startGame(game) {
@@ -542,6 +553,9 @@ function describeRound() {
     }
     if (currentGame === 'puzzle' && typeof pzState !== 'undefined' && pzState) {
         return { label: lang === 'pt' ? pzState.def.pt : pzState.def.name, emoji: pzState.def.emoji };
+    }
+    if (currentGame === 'trace' && typeof trState !== 'undefined' && trState) {
+        return { label: trLabel(trState.pool, trState.fig), emoji: trState.fig.icon || '✏️' };
     }
     // Some modes (e.g. Math) leave the prompt empty and put the question in
     // the extra area — the key hint bar always describes the round, so fall
@@ -737,6 +751,7 @@ function dispatchRound() {
         case 'farm':      farmRound();      break;
         case 'balloons':  balloonsRound();  break;
         case 'puzzle':    puzzleRound();    break;
+        case 'trace':     traceRound();     break;
     }
 }
 
@@ -756,7 +771,7 @@ document.addEventListener('keydown', (e) => {
             openProgressScreen();
             return;
         }
-        const gameMap = { '1': 'colors', '2': 'shapes', '3': 'count', '4': 'letters', '5': 'animals', '6': 'math', '7': 'words', '8': 'patterns', '9': 'rhymes', '0': 'memory', 'e': 'opposites', 'r': 'reading', 'g': 'geometry', 'k': 'korean', 'n': 'numberfun', 't': 'takeaway', 'f': 'fixword', 'p': 'portuguese', 'w': 'wordsearch', 'm': 'farm', 'b': 'balloons', 'j': 'puzzle' };
+        const gameMap = { '1': 'colors', '2': 'shapes', '3': 'count', '4': 'letters', '5': 'animals', '6': 'math', '7': 'words', '8': 'patterns', '9': 'rhymes', '0': 'memory', 'e': 'opposites', 'r': 'reading', 'g': 'geometry', 'k': 'korean', 'n': 'numberfun', 't': 'takeaway', 'f': 'fixword', 'p': 'portuguese', 'w': 'wordsearch', 'm': 'farm', 'b': 'balloons', 'j': 'puzzle', 'd': 'trace' };
         if (gameMap[key]) {
             // Visual feedback on the card
             const card = document.querySelector(`.game-card[data-key="${key}"]`);
@@ -883,6 +898,16 @@ document.addEventListener('keydown', (e) => {
         return;
     }
 
+    // Trace: drawing is all pointer input; keys are helpers
+    // (Space repeats the prompt, H shows how, Backspace starts over)
+    if (currentGame === 'trace') {
+        if (key === ' ' || key === 'h' || key === 'backspace' || key === 'delete') {
+            e.preventDefault();
+            handleTraceKey(key);
+        }
+        return;
+    }
+
     // Memory mode uses direct card flip handling
     if (currentGame === 'memory') {
         if (/^[1-8]$/.test(key)) {
@@ -945,6 +970,12 @@ if (('ontouchstart' in window) || navigator.maxTouchPoints > 0) {
 
     document.addEventListener('touchstart', (e) => {
         syncPrimary(e);
+        // An Apple Pencil is never "an extra finger": it must always get
+        // through, even while a palm is resting on the glass (Trace game).
+        if (e.changedTouches[0].touchType === 'stylus') {
+            if (primaryTouchId === null) primaryTouchId = e.changedTouches[0].identifier;
+            return;
+        }
         if (primaryTouchId === null) {
             primaryTouchId = e.changedTouches[0].identifier;
             return;

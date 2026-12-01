@@ -179,6 +179,7 @@ body {
 .game-card.farm { border-color: #d35400;           } .game-card.farm::before { background: #d35400; }
 .game-card.balloons { border-color: #ff4757;       } .game-card.balloons::before { background: #ff4757; }
 .game-card.puzzle { border-color: #0984e3;         } .game-card.puzzle::before { background: #0984e3; }
+.game-card.trace { border-color: #ffb142;          } .game-card.trace::before { background: #ffb142; }
 
 /* ===== Keycap badges ===== */
 .keycap {
@@ -2253,4 +2254,184 @@ body.kb-open .screen.game-screen { padding-bottom: 240px; }
 @keyframes pzFlap    { from { transform: scaleX(1); } to { transform: scaleX(0.55); } }
 @media (prefers-reduced-motion: reduce) {
     .pz-alive * { animation: none !important; }
+}
+
+/* ===== Trace It (Apple Pencil tracing) ===== */
+.tr-frame {
+    padding: 10px;
+    border-radius: 22px;
+    background: linear-gradient(160deg, #c8925a 0%, #9c6a3a 100%);
+    box-shadow: 0 8px 30px rgba(0,0,0,0.4), inset 0 2px 0 rgba(255,255,255,0.3);
+    margin-bottom: 10px;
+}
+.tr-board {
+    position: relative;
+    width: min(92vw, 640px, calc(100dvh - 290px));
+    min-width: 240px;
+    aspect-ratio: 1;
+    border-radius: 12px;
+    overflow: hidden;
+    background:
+        radial-gradient(ellipse at 30% 20%, rgba(255,255,255,0.07), transparent 60%),
+        #24493f;
+    box-shadow: inset 0 0 40px rgba(0,0,0,0.45);
+    cursor: crosshair;
+    /* The board is a drawing surface: no scrolling, zooming, selecting or callouts */
+    touch-action: none;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+}
+.tr-board * { touch-action: none; }
+.tr-board svg, .tr-board canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+.tr-board svg { overflow: visible; }
+.tr-stray { transition: opacity 0.6s; }
+.tr-stray.tr-fade { opacity: 0; }
+
+/* Handwriting lines */
+.tr-line { stroke: rgba(255,255,255,0.28); stroke-width: 0.5; }
+.tr-line-dash { stroke-dasharray: 2 2; }
+.tr-line-faint { stroke: rgba(255,255,255,0.13); }
+
+/* The road to trace, its dotted middle, and the color that fills it in */
+.tr-road {
+    fill: none;
+    stroke: rgba(255,255,255,0.16);
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+circle.tr-road { fill: rgba(255,255,255,0.16); stroke: none; }
+.tr-center {
+    fill: none;
+    stroke: rgba(255,255,255,0.55);
+    stroke-width: 1;
+    stroke-linecap: round;
+    stroke-dasharray: 0.01 3;
+}
+.tr-fill {
+    fill: none;
+    stroke: var(--tr-ink);
+    stroke-opacity: 0.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+circle.tr-fill { fill: var(--tr-ink); stroke: none; transition: opacity 0.3s; }
+
+/* Live layer */
+.tr-arrow {
+    fill: none;
+    stroke: rgba(255,255,255,0.85);
+    stroke-width: 0.9;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.tr-later circle { fill: rgba(255,255,255,0.22); }
+.tr-later text, .tr-start text {
+    fill: #fff;
+    font-size: 4.2px;
+    font-weight: 800;
+    text-anchor: middle;
+    dominant-baseline: central;
+}
+.tr-start-dot { fill: #2ecc71; stroke: #fff; stroke-width: 0.8; }
+.tr-start-ring {
+    fill: none;
+    stroke: #2ecc71;
+    stroke-width: 1.2;
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: trRing 1.3s ease-out infinite;
+}
+.tr-start.tr-going .tr-start-ring { animation: none; opacity: 0; }
+.tr-start.tr-nudge .tr-start-dot {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: trNudge 0.5s ease-in-out 3;
+}
+@keyframes trRing {
+    0% { transform: scale(1); opacity: 0.9; }
+    100% { transform: scale(2.1); opacity: 0; }
+}
+@keyframes trNudge {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.45); }
+}
+.tr-goal, .tr-buddy, .tr-demo-hand {
+    font-size: 10px;
+    text-anchor: middle;
+    dominant-baseline: central;
+}
+.tr-goal { animation: trBob 1.2s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: center; }
+.tr-goal.tr-eaten { animation: trEaten 0.4s ease-in forwards; }
+@keyframes trBob { from { transform: translateY(-0.8px); } to { transform: translateY(0.8px); } }
+@keyframes trEaten { to { transform: scale(0); opacity: 0; } }
+.tr-buddy { font-size: 11px; transition: transform 0.08s linear; filter: drop-shadow(0 0.6px 0.8px rgba(0,0,0,0.5)); }
+.tr-buddy.tr-dance { animation: trDance 0.45s ease-in-out infinite alternate; }
+@keyframes trDance {
+    from { font-size: 11px; }
+    to { font-size: 15px; }
+}
+.tr-hover { fill: none; stroke: var(--tr-ink); stroke-width: 0.7; opacity: 0.9; }
+.tr-demo-trail {
+    fill: none;
+    stroke: #fff;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-dasharray: 0.01 2.6;
+    opacity: 0.9;
+}
+.tr-demo-hand { font-size: 9px; }
+
+/* Finished: the figure glows in rainbow colors */
+.tr-alive .tr-fill { stroke-opacity: 1; animation: trRainbow 1.6s linear infinite; }
+.tr-alive circle.tr-fill { opacity: 1 !important; }
+.tr-alive .tr-guide { filter: drop-shadow(0 0 2px rgba(255,255,255,0.7)); }
+.tr-alive .tr-ink { animation: trRainbow 1.6s linear infinite; }
+@keyframes trRainbow { to { filter: hue-rotate(360deg); } }
+.tr-pic {
+    position: absolute;
+    right: 5%;
+    top: 4%;
+    font-size: clamp(2.5rem, 9vw, 4.5rem);
+    pointer-events: none;
+    animation: bounceIn 0.6s ease-out;
+}
+
+/* Helper buttons under the board */
+.tr-tools {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    justify-content: center;
+    margin-bottom: 70px;
+}
+.tr-tool {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--card);
+    border: 2px solid var(--card-light);
+    color: #fff;
+    font-size: 0.95rem;
+    font-weight: 700;
+    padding: 8px 12px;
+    border-radius: 14px;
+    cursor: pointer;
+}
+.tr-tool:active { transform: scale(0.94); }
+.tr-tool .keycap { font-size: 0.65rem; min-width: 22px; height: 22px; }
+.tr-shown { color: #1a1a2e; font-weight: 800; }
+
+@media (max-height: 700px) {
+    .tr-board { width: min(92vw, 640px, calc(100dvh - 240px)); }
+    .tr-tools { margin-bottom: 56px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .tr-start-ring, .tr-goal, .tr-buddy.tr-dance, .tr-alive .tr-fill, .tr-alive .tr-ink { animation: none !important; }
 }
