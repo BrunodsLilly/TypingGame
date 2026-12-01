@@ -193,6 +193,13 @@ const GAME_LEVELS = {
         { name: 'My Room', ptName: 'Meu Quarto', desc: 'Bed, lamp, door…', ptDesc: 'Cama, abajur, porta…', emoji: '🛏️' },
         { name: 'What Is It For?', ptName: 'Pra Que Serve?', desc: 'What do we see with?', ptDesc: 'Com o que a gente vê?', emoji: '🤔' },
     ],
+    xmas: [
+        { name: 'Trim the Tree', ptName: 'Enfeite a Árvore', desc: 'Colors + counting', ptDesc: 'Cores + contar', emoji: '🎄' },
+        { name: 'Twinkle Lights', ptName: 'Pisca-Pisca', desc: 'Which light comes next?', ptDesc: 'Qual luzinha vem depois?', emoji: '💡' },
+        { name: 'Build a Snowman', ptName: 'Boneco de Neve', desc: 'Big, medium, small!', ptDesc: 'Grande, médio, pequeno!', emoji: '⛄' },
+        { name: 'Jingle Bells', ptName: 'Sininhos', desc: 'Listen, then ring them back', ptDesc: 'Ouça e toque igual', emoji: '🔔' },
+        { name: "Santa's Sleigh", ptName: 'Trenó do Papai Noel', desc: 'Numbers: find the house!', ptDesc: 'Números: ache a casa!', emoji: '🛷' },
+    ],
 };
 
 /**
@@ -255,6 +262,7 @@ function goHome() {
     if (typeof balloonEndSession === 'function') balloonEndSession();
     if (typeof pzEndSession === 'function') pzEndSession();
     if (typeof wiEndSession === 'function') wiEndSession();
+    if (typeof xmasEndSession === 'function') xmasEndSession();
     updateHomeLevelBadges();
     startHomeTips();
 }
@@ -272,8 +280,9 @@ function toggleLang() {
     Audio_.tap();
     updateLangUI();
     if (currentGame) {
-        // A puzzle in progress just re-labels instead of starting over
+        // A puzzle (or a Christmas round) in progress just re-labels instead of starting over
         if (currentGame === 'puzzle' && typeof pzRelabel === 'function') pzRelabel();
+        else if (currentGame === 'xmas' && typeof xmasRelabel === 'function') xmasRelabel();
         else nextRound();
     }
 }
@@ -374,6 +383,7 @@ const GAME_TINTS = {
     numberfun: '#6c5ce7', takeaway: '#16a085', fixword: '#a29bfe', portuguese: '#009c3b',
     wordsearch: '#a3cb38', farm: '#d35400', balloons: '#ff4757', puzzle: '#0984e3',
     whereis: '#ff7f50',
+    xmas: '#d62828',
 };
 
 function startGame(game) {
@@ -557,6 +567,9 @@ function describeRound() {
     }
     if (currentGame === 'whereis' && typeof wiState !== 'undefined' && wiState) {
         return { label: wiWord(wiState.target), emoji: GAME_LEVELS.whereis[wiState.level].emoji };
+    }
+    if (currentGame === 'xmas' && typeof xmasState !== 'undefined' && xmasState) {
+        return xmasDescribe();
     }
     if (currentGame === 'puzzle' && typeof pzState !== 'undefined' && pzState) {
         return { label: lang === 'pt' ? pzState.def.pt : pzState.def.name, emoji: pzState.def.emoji };
@@ -756,6 +769,7 @@ function dispatchRound() {
         case 'balloons':  balloonsRound();  break;
         case 'puzzle':    puzzleRound();    break;
         case 'whereis':   whereisRound();   break;
+        case 'xmas':      xmasRound();      break;
     }
 }
 
@@ -775,7 +789,7 @@ document.addEventListener('keydown', (e) => {
             openProgressScreen();
             return;
         }
-        const gameMap = { '1': 'colors', '2': 'shapes', '3': 'count', '4': 'letters', '5': 'animals', '6': 'math', '7': 'words', '8': 'patterns', '9': 'rhymes', '0': 'memory', 'e': 'opposites', 'r': 'reading', 'g': 'geometry', 'k': 'korean', 'n': 'numberfun', 't': 'takeaway', 'f': 'fixword', 'p': 'portuguese', 'w': 'wordsearch', 'm': 'farm', 'b': 'balloons', 'j': 'puzzle', 'i': 'whereis' };
+        const gameMap = { '1': 'colors', '2': 'shapes', '3': 'count', '4': 'letters', '5': 'animals', '6': 'math', '7': 'words', '8': 'patterns', '9': 'rhymes', '0': 'memory', 'e': 'opposites', 'r': 'reading', 'g': 'geometry', 'k': 'korean', 'n': 'numberfun', 't': 'takeaway', 'f': 'fixword', 'p': 'portuguese', 'w': 'wordsearch', 'm': 'farm', 'b': 'balloons', 'j': 'puzzle', 'c': 'xmas', 'i': 'whereis' };
         if (gameMap[key]) {
             // Visual feedback on the card
             const card = document.querySelector(`.game-card[data-key="${key}"]`);
@@ -902,6 +916,16 @@ document.addEventListener('keydown', (e) => {
         if (/^[1-4 ]$/.test(key)) {
             e.preventDefault();
             handleWhereisKey(key);
+        }
+        return;
+    }
+
+    // Christmas: number keys pick from the tray (or the house with that
+    // number), Space repeats the question
+    if (currentGame === 'xmas') {
+        if (/^[0-9 ]$/.test(key)) {
+            e.preventDefault();
+            handleXmasKey(key);
         }
         return;
     }
