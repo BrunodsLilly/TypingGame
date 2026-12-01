@@ -179,6 +179,12 @@ body {
 .game-card.farm { border-color: #d35400;           } .game-card.farm::before { background: #d35400; }
 .game-card.balloons { border-color: #ff4757;       } .game-card.balloons::before { background: #ff4757; }
 .game-card.puzzle { border-color: #0984e3;         } .game-card.puzzle::before { background: #0984e3; }
+.game-card.xmas { border-color: #d62828;           } .game-card.xmas::before { background: linear-gradient(135deg, #d62828 0%, #1b7a3a 100%); opacity: 0.2; }
+.game-card.xmas .card-icon { animation: xmCardTwinkle 2.4s ease-in-out infinite; }
+@keyframes xmCardTwinkle {
+    0%, 100% { transform: rotate(-4deg) scale(1); filter: drop-shadow(0 0 0 rgba(255, 215, 0, 0)); }
+    50% { transform: rotate(4deg) scale(1.08); filter: drop-shadow(0 0 8px rgba(255, 215, 0, 0.85)); }
+}
 
 /* ===== Keycap badges ===== */
 .keycap {
@@ -2286,4 +2292,305 @@ body.kb-open .screen.game-screen { padding-bottom: 240px; }
 @keyframes pzFlap    { from { transform: scaleX(1); } to { transform: scaleX(0.55); } }
 @media (prefers-reduced-motion: reduce) {
     .pz-alive * { animation: none !important; }
+}
+
+/* ===== Christmas (key C) ===== */
+/* A candy-cane frame around a snowy night scene */
+.xm-frame {
+    padding: 7px;
+    border-radius: 24px;
+    background: repeating-linear-gradient(-45deg, #d62828 0 12px, #fff 12px 24px);
+    box-shadow: 0 8px 30px rgba(0,0,0,0.45);
+    margin-bottom: 12px;
+}
+.xm-scene {
+    position: relative;
+    width: min(92vw, 860px, calc((100dvh - 345px) * 1.6));
+    min-width: 260px;
+    aspect-ratio: 480 / 300;
+    border-radius: 17px;
+    overflow: hidden;
+    background: #0a1736;
+}
+/* Santa's Sleigh has no tray, so the scene can be bigger */
+.xm-frame.xm-big .xm-scene { width: min(94vw, 980px, calc((100dvh - 225px) * 1.6)); }
+.xm-scene > svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+
+/* Falling snow */
+.xm-snow { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 3; }
+.xm-snow i {
+    position: absolute;
+    top: 0;
+    left: var(--x);
+    width: var(--s);
+    height: 100%;
+    animation: xmFall var(--d) linear infinite;
+    animation-delay: var(--dl);
+}
+.xm-snow i::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: var(--s);
+    height: var(--s);
+    border-radius: 50%;
+    background: #fff;
+    opacity: 0.9;
+    box-shadow: 0 0 4px rgba(255,255,255,0.8);
+}
+.xm-snow i.more { display: none; }
+.xm-finale .xm-snow i.more { display: block; }
+@keyframes xmFall {
+    from { transform: translate(0, -4%); }
+    to { transform: translate(var(--dx), 100%); }
+}
+
+/* Tally sign (ornaments to hang / bells rung so far) */
+.xm-tally {
+    position: absolute;
+    top: 3%;
+    left: 2.5%;
+    z-index: 5;
+    display: flex;
+    gap: 5px;
+    align-items: center;
+    padding: 5px 10px;
+    background: rgba(255,255,255,0.9);
+    border: 3px solid #d62828;
+    border-radius: 14px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+    pointer-events: none;
+}
+.xm-tally:empty { display: none; }
+.xm-slot, .xm-dot {
+    width: clamp(16px, 3vw, 26px);
+    height: clamp(16px, 3vw, 26px);
+    border-radius: 50%;
+}
+.xm-slot { border: 3px dashed var(--c); }
+.xm-slot.got {
+    border-style: solid;
+    background: radial-gradient(circle at 35% 30%, #fff 0 14%, var(--c) 45%);
+    animation: blSlotIn 0.45s ease-out;
+}
+.xm-dot { border: 3px solid #c9a227; background: #f3ecd0; }
+.xm-dot.got { background: var(--c); border-color: var(--c); animation: blSlotIn 0.45s ease-out; }
+
+/* Sky and tree sparkle */
+.xm-twinkle { animation: xmTwinkle 2.4s ease-in-out infinite alternate; }
+@keyframes xmTwinkle { from { opacity: 0.2; } to { opacity: 1; } }
+.xm-smoke { animation: xmSmoke 3.5s ease-in-out infinite alternate; }
+@keyframes xmSmoke { from { transform: translate(0, 0); opacity: 0.7; } to { transform: translate(4px, -4px); opacity: 1; } }
+.xm-swing { transform-box: fill-box; transform-origin: 50% 0; }
+.xm-new .xm-swing { animation: xmSwing 1.4s ease-out; }
+@keyframes xmSwing {
+    0% { transform: rotate(26deg) scale(0.4); }
+    25% { transform: rotate(-18deg) scale(1.15); }
+    50% { transform: rotate(10deg) scale(1); }
+    75% { transform: rotate(-5deg); }
+    100% { transform: rotate(0); }
+}
+.xm-bulb-glow { opacity: 0.5; animation: xmGlow 1.6s ease-in-out infinite alternate; }
+.xm-garland .xm-bulb-glow { animation-delay: calc(var(--i) * -0.4s); }
+@keyframes xmGlow { from { opacity: 0.2; } to { opacity: 0.85; } }
+.xm-new-garland { animation: xmGarlandIn 0.9s ease-out; }
+@keyframes xmGarlandIn { from { opacity: 0; } to { opacity: 1; } }
+.xm-star-glow { transition: opacity 1s; }
+.xm-rays { transform-box: fill-box; transform-origin: center; animation: pzSpin 14s linear infinite; }
+
+/* Twinkle Lights: the big string at the front */
+.xm-bigbulb .xm-bulb-glow { opacity: 0.35; animation: none; }
+.xm-chase .xm-bigbulb .xm-bulb-glow {
+    animation: xmChase 0.45s ease-in-out infinite alternate;
+    animation-delay: calc(var(--i) * 0.08s);
+}
+@keyframes xmChase { from { opacity: 0.15; } to { opacity: 1; } }
+.xm-string { transition: opacity 0.7s, transform 0.7s; }
+.xm-string.xm-lift { opacity: 0; transform: translateY(-40px); }
+.xm-missing-in { transform-box: fill-box; transform-origin: 50% 0; animation: xmMissing 0.9s ease-in-out infinite alternate; }
+@keyframes xmMissing { from { transform: rotate(-6deg); opacity: 0.75; } to { transform: rotate(6deg); opacity: 1; } }
+
+/* Build a Snowman */
+.xm-part-in { transform-box: fill-box; transform-origin: 50% 100%; animation: xmPlop 0.5s ease-out; }
+@keyframes xmPlop {
+    0% { transform: scale(1.25, 0.6); }
+    50% { transform: scale(0.9, 1.12); }
+    100% { transform: scale(1); }
+}
+.xm-pop-in { transform-box: fill-box; transform-origin: center; animation: xmPopIn 0.5s ease-out; }
+@keyframes xmPopIn {
+    0% { transform: scale(0); opacity: 0; }
+    70% { transform: scale(1.2); opacity: 1; }
+    100% { transform: scale(1); }
+}
+.xm-wave { animation: xmWave 0.4s ease-in-out 8 alternate; }
+.xm-finale .xm-arm-r { animation: xmWave 0.4s ease-in-out infinite alternate; }
+@keyframes xmWave { from { transform: rotate(0deg); } to { transform: rotate(-28deg); } }
+.xm-silly { transform-box: fill-box; transform-origin: center; animation: xmSillyFall 1.6s ease-in forwards; }
+@keyframes xmSillyFall {
+    0% { transform: scale(0.3); opacity: 1; }
+    15% { transform: scale(1.2) rotate(-10deg); }
+    30% { transform: scale(1) rotate(10deg); }
+    45% { transform: rotate(-8deg); }
+    60% { transform: translate(0, 0) rotate(0); opacity: 1; }
+    100% { transform: translate(14px, 90px) rotate(160deg); opacity: 0; }
+}
+
+/* Santa's Sleigh: houses and deliveries */
+.xm-house { cursor: pointer; }
+.xm-house-body { transform-box: fill-box; transform-origin: 50% 100%; }
+.xm-house.xm-no .xm-house-body { animation: xmNo 0.5s ease-in-out; }
+.xm-house.xm-yes .xm-house-body { animation: xmYes 0.6s ease-out; }
+@keyframes xmNo {
+    0%, 100% { transform: rotate(0); }
+    25% { transform: rotate(-3deg); }
+    75% { transform: rotate(3deg); }
+}
+@keyframes xmYes {
+    0% { transform: scale(1); }
+    40% { transform: scale(1.08, 0.94); }
+    70% { transform: scale(0.97, 1.05); }
+    100% { transform: scale(1); }
+}
+.xm-win { fill: #3b4a6b; transition: fill 0.6s; }
+.xm-house.lit .xm-win { fill: #ffd36b; }
+.xm-win-glow { opacity: 0; transition: opacity 0.6s; }
+.xm-house.lit .xm-win-glow { opacity: 1; }
+.xm-wreath {
+    opacity: 0;
+    transform: scale(0.3);
+    transform-box: fill-box;
+    transform-origin: center;
+    transition: opacity 0.4s, transform 0.4s;
+}
+.xm-house.lit .xm-wreath { opacity: 1; transform: scale(1); }
+.xm-drop {
+    position: absolute;
+    z-index: 5;
+    pointer-events: none;
+    font-size: clamp(14px, 3.2vw, 30px);
+    transform: translate(-50%, -50%);
+    transition: top 0.6s cubic-bezier(0.5, 0, 1, 1);
+}
+.xm-tag {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.7em;
+    height: 1.6em;
+    padding: 0 0.35em;
+    border-radius: 0.45em;
+    background: #fffdf3;
+    color: #b01e1e;
+    border: 3px solid #d62828;
+    font-weight: 900;
+    vertical-align: middle;
+}
+.xm-tag.xm-dots { flex-wrap: wrap; gap: 0.15em; max-width: 3.4em; height: auto; min-height: 1.6em; padding: 0.2em 0.3em; }
+.xm-tag.xm-dots i { width: 0.5em; height: 0.5em; border-radius: 50%; background: #b01e1e; }
+.xm-num { font-size: 1.2em; color: #ffd84a; }
+
+/* Santa (deliveries, and across the moon in the finale) */
+.xm-sleigh {
+    position: absolute;
+    left: -30%;
+    top: 6%;
+    width: 24%;
+    z-index: 6;
+    pointer-events: none;
+    opacity: 0;
+}
+.xm-sleigh.show { opacity: 1; }
+.xm-sleigh svg { display: block; width: 100%; height: auto; overflow: visible; }
+.xm-sleigh .xm-leg-a, .xm-sleigh .xm-leg-b { transform-box: fill-box; transform-origin: 50% 0; animation: xmGallop 0.3s ease-in-out infinite alternate; }
+.xm-sleigh .xm-leg-b { animation-direction: alternate-reverse; }
+@keyframes xmGallop { from { transform: rotate(-14deg); } to { transform: rotate(14deg); } }
+.xm-sleigh.xm-fly-moon { animation: xmSleighMoon 4.6s ease-in-out forwards; }
+@keyframes xmSleighMoon {
+    0% { left: -28%; top: 44%; transform: rotate(-4deg); }
+    40% { left: 34%; top: 22%; transform: rotate(-8deg); }
+    72% { left: 75%; top: 9.5%; transform: rotate(-10deg); }
+    100% { left: 112%; top: -8%; transform: rotate(-12deg); }
+}
+.xm-spark {
+    position: absolute;
+    z-index: 5;
+    pointer-events: none;
+    font-size: clamp(10px, 1.8vw, 18px);
+    transform: translate(-50%, -50%);
+}
+.xm-spark.xm-trail { animation: xmTrail 1s ease-out forwards; }
+@keyframes xmTrail {
+    from { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+    to { opacity: 0; transform: translate(-50%, 60%) scale(0.3); }
+}
+.xm-spark.xm-pop { animation: xmPopOut 0.9s ease-out forwards; }
+@keyframes xmPopOut {
+    from { opacity: 1; transform: translate(-50%, -50%) scale(0.4); }
+    to { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(1.1); }
+}
+
+/* Finale: the star blazes and everything sparkles */
+.xm-finale .xm-star-glow { opacity: 1 !important; }
+.xm-finale .xm-star { transform-box: fill-box; transform-origin: center; animation: xmStarPulse 0.7s ease-in-out infinite alternate; }
+@keyframes xmStarPulse { from { transform: scale(1); } to { transform: scale(1.25); } }
+.xm-finale .xm-baubles .xm-swing { animation: xmJiggle 0.8s ease-in-out infinite alternate; }
+@keyframes xmJiggle { from { transform: rotate(-9deg); } to { transform: rotate(9deg); } }
+.xm-finale .xm-garland .xm-bulb-glow { animation-duration: 0.35s; }
+.xm-finale .xm-house .xm-win-glow { animation: xmTwinkle 0.6s ease-in-out infinite alternate; }
+
+/* The tray: ornaments, bulbs, snowballs, noses, bells */
+.choices.xm-tray {
+    display: flex;
+    justify-content: center;
+    gap: 12px;
+    max-width: 640px;
+}
+.choice-btn.xm-btn {
+    flex: 0 1 132px;
+    min-width: 0;
+    min-height: 0;
+    padding: 6px 6px 6px;
+    gap: 2px;
+}
+.xm-item {
+    width: 100%;
+    height: clamp(50px, 10dvh, 88px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.xm-item svg { height: 100%; width: auto; max-width: 100%; overflow: visible; }
+.xm-emoji { font-size: clamp(2.3rem, 8dvh, 3.8rem); line-height: 1; }
+.xm-bell-svg { transform-origin: 50% 10%; }
+.xm-btn.xm-ring { border-color: var(--bc); box-shadow: 0 0 26px var(--bc); }
+.xm-btn.xm-ring .xm-bell-svg { animation: xmRing 0.7s ease-out; }
+@keyframes xmRing {
+    0% { transform: rotate(0); }
+    20% { transform: rotate(22deg); }
+    45% { transform: rotate(-16deg); }
+    70% { transform: rotate(9deg); }
+    100% { transform: rotate(0); }
+}
+.xm-fly {
+    position: fixed;
+    z-index: 80;
+    pointer-events: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.48s cubic-bezier(0.3, 1.1, 0.5, 1);
+}
+.xm-fly svg { display: block; width: 100%; height: 100%; overflow: visible; }
+
+@media (prefers-reduced-motion: reduce) {
+    .xm-snow i, .xm-twinkle, .xm-smoke, .xm-rays, .xm-bulb-glow, .xm-missing-in,
+    .xm-sleigh .xm-leg-a, .xm-sleigh .xm-leg-b, .game-card.xmas .card-icon { animation: none !important; }
 }
