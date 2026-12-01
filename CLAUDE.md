@@ -20,7 +20,7 @@ There are no tests, linter, or CI pipeline.
 
 ```
 TypingGame/
-  index.html            HTML shell — links CSS and 7 JS files
+  index.html            HTML shell — links CSS and 8 JS files
   css/
     styles.css          All CSS: variables, animations, responsive breakpoints
   js/
@@ -30,6 +30,7 @@ TypingGame/
     i18n.js             Language state (lang), I18N translations dict, t() helper
     game-engine.js      Navigation, state, utils, answer handler, keyboard listener
     game-rounds.js      All game data constants + all round functions + helpers
+    piano.js            Piano game (touch-only): songbook, keyboard, song play modes
     progress.js         Progress IIFE (localStorage stats + mistake log) + Progress screen
   CLAUDE.md             This file
 ```
@@ -43,6 +44,7 @@ TypingGame/
 <script src="js/i18n.js"></script>           <!-- defines lang, I18N, t() -->
 <script src="js/game-engine.js"></script>    <!-- needs Audio_, showCelebration, t() -->
 <script src="js/game-rounds.js"></script>    <!-- needs everything above -->
+<script src="js/piano.js"></script>          <!-- needs everything above -->
 <script src="js/progress.js"></script>       <!-- needs everything above; engine calls it via typeof guards -->
 ```
 
@@ -52,7 +54,7 @@ All scripts share the global scope (no modules, no bundler). The load order matt
 
 ### Key Architectural Patterns
 
-**Screen Navigation**: Three `<div class="screen">` elements (`#home`, `#game`, `#progress`) toggled via `.active` class. The `#game` screen is shared across all 22 modes — its content is rebuilt each round.
+**Screen Navigation**: Three `<div class="screen">` elements (`#home`, `#game`, `#progress`) toggled via `.active` class. The `#game` screen is shared across all 23 modes — its content is rebuilt each round.
 
 **Keyboard-First Input**: All interaction is keyboard-driven. Each game mode populates `activeKeyMap` (a dict mapping key strings to choice indices) and sets `correctKey`. The master `keydown` listener in `game-engine.js` dispatches through this map.
 
@@ -68,8 +70,9 @@ All scripts share the global scope (no modules, no bundler). The load order matt
 - Old MacDonald mode uses `handleFarmKey(key)` for number keys and `farmPointer(e)` for touches on the moving animals
 - Balloon Pop mode uses `handleBalloonKey(key)` for number keys and `balloonPointer(e)` for touches on the rising balloons
 - Puzzles mode uses `pzPick(idx)` (tray buttons via the shared `activeKeyMap`; Space repeats the prompt)
+- Piano mode is touch-only: pointer events on the keyboard go to `pnPress()` → `pnJudge()`; the master keydown handler ignores every key but Escape
 
-**22 Game Modes** (keys 1-9, 0, E, R, G, K, N, T, F, P, W, M, B, J):
+**23 Game Modes** (keys 1-9, 0, E, R, G, K, N, T, F, P, W, M, B, J, plus the touch-only Piano):
 1. **Colors** — Find the named color swatch
 2. **Shapes** — Find the named shape (SVG)
 3. **Count** — Count emoji items and press the number
@@ -93,6 +96,8 @@ M. **Old MacDonald** — Cute cartoon farm animals (hand-drawn inline SVG: dog, 
 B. **Balloon Pop** — Balloons float up from the hills; the child pops only the ones in the named color ("Pop the red balloons!") by touching them or pressing the number on them. Each good pop bursts into confetti, plays a rising note, counts aloud ("One! Two!") and fills a slot on the tally sign; fill every slot to earn a star (3 levels): Balloon Party (3 colors, pop 3), Rainbow Sky (5 colors, pop 4), Tricky Twins (target plus its look-alike colors, fast, pop 5). At 3+ stars balloons rise faster, and level 1 uses all 7 colors while level 2 adds look-alikes. Popping a wrong color is a goofy, kid-friendly disaster: the balloon bursts into a goo SPLAT, a sad "wah-wah-wah-wahhh" plays, a grumpy rain cloud drizzles, and a gust blows one collected balloon off the tally (each counts as one `resetStreak()`). The balloon sequence is precomputed inside `balloonsRound()` (seeded), so replays launch identical balloons; a `requestAnimationFrame` loop (`balloonTick`) floats them, and `goHome()` stops it via `balloonEndSession()`. A speed setting on the Balloon Pop level picker (🐢 Slow / 🚶 Normal / 🐇 Fast / 🚀 Zoom — tap a button or press ←/→; `BALLOON_SPEEDS`, saved in localStorage as `balloonSpeed`) multiplies every level's rise speed. A second toggle there (`N` key or tap; `balloonShowNumbers`, saved as `balloonNumbers`) hides the number badges for touch-screen play — number keys still pop balloons. Each balloon on screen wears the lowest free number key 1-9; only balloon bodies (not strings) are hit-testable
 J. **Puzzles** — Jigsaw picture puzzles where **one puzzle is the whole game** (no five rounds): finishing it fills the last star and triggers the grand finale. A cartoon scene (`PZ_SCENES`: happy farm, rocket in space, under the sea, balloon party, dragon castle, candy land, dinosaur land, animal train, snowy night, bug garden — inline SVG, reusing the farm animal and balloon drawings, with seeded random colors) is cut into real jigsaw pieces with tabs and notches (5 levels: 2, 4, 6, 9, 12 pieces; a faint picture guide on the board fades out at levels 4-5). One empty spot sparkles at a time and the tray offers up to 4 of the still-loose pieces (keys 1-4 or tap); the right one flies into place, a wrong one wiggles (`resetStreak()`). Stars fill in proportion to pieces placed; the scene's name stays a surprise until the last piece, when the picture "comes alive" (CSS animations, spoken line like "You made a rocket in space! Whoosh!"). Every piece is the same scene SVG drawn through its own viewBox and clipped to its outline (`pzPiecePath`), so nothing is sliced. Scene, tabs, hole order and every tray offer are precomputed in `puzzleRound()`, so mistake replay rebuilds the identical puzzle. Switching language mid-puzzle re-labels it (`pzRelabel`) instead of restarting; `goHome()` calls `pzEndSession()`
 
+🎹. **Piano** (touch-only, no home key — its card shows a 👆 badge; built for iPad) — A big rainbow piano (C4–C5, each white key its own color with its note name, C D E… or Dó Ré Mi… in PT, plus the five black keys) docked at the bottom of the screen (`.pn-dock`, fixed; the sound/language corner buttons are hidden via `body.piano-on`). Several fingers can play at once, and outside song play a finger can slide along the keys. Synth voices come from `Audio_.note(freq, instrument)` — 🎹 piano / 🔔 bells / 🤖 robot, chosen on the song picker or in free play and saved as `pianoInstrument`. `PN_SONGS` holds 11 public-domain songs with lyrics (Hot Cross Buns, Mary Had a Little Lamb, Twinkle, ABC Song, Old MacDonald, London Bridge, Row Your Boat, Jingle Bells, Wheels on the Bus, Itsy Bitsy Spider, Happy Birthday "dear Lu-a"), written as compact note tokens (`'C C G G A A G2'`, `c` = high C, `A#` = B♭) plus a lyric line with one syllable per note. 4 levels: Follow the Lights (the next key glows with a bouncing ⭐), Color Notes (the next note is a colored bubble on the "note road"; find the key of that color — black-key notes still glow), Copy Me (a 🦜 parrot plays up to 4 notes, the child plays them back; a miss replays them), and Free Play (no stars; a song box plays any song karaoke-style with the keys lighting up). In levels 1-3 **one song is the whole game**, like Puzzles: stars fill as the song goes, a wrong key still sounds but counts as one `resetStreak()`, and finishing plays the whole song back at tempo before the grand finale. Mistakes are keyed on the song (`describeRound().word` = song id), so Progress lists the song once and a replay jumps straight into it via `pnStartSong()` (in `nextRound()`). `goHome()` calls `pnEndSession()`, which clears every pending timer
+
 **Progressive Difficulty**: Colors (advanced colors at 3+), Count, Math, Patterns, Words, More & Less, Take Away, Fix the Word, Word Search (longer words, trickier filler letters), and Old MacDonald (faster animals, look-alike colors), and Balloon Pop (faster balloons, more and look-alike colors) get harder at 3+ stars. Puzzles gets harder by level only (more pieces, fainter guide), since one puzzle is a whole game.
 
 **No Answer Giveaways**: Choice-based games do NOT highlight the correct answer or auto-hint. The child is expected to be supervised by an adult who provides contextual help when needed. Voice prompts ask the question without revealing which key to press.
@@ -109,7 +114,7 @@ J. **Puzzles** — Jigsaw picture puzzles where **one puzzle is the whole game**
 
 ## Design Constraints
 
-- **Keyboard-first, touch-supported**: Every game must work via keyboard keys with visual keycap badges showing which key to press. Every interaction must ALSO work by tapping (iPad support): give buttons click handlers, and use `TouchKB` for any free-typing input.
+- **Keyboard-first, touch-supported**: Every game must work via keyboard keys with visual keycap badges showing which key to press (exception: Piano is deliberately touch-only — the point is pressing the piano's own keys). Every interaction must ALSO work by tapping (iPad support): give buttons click handlers, and use `TouchKB` for any free-typing input.
 - **No build tools**: Plain `<script>` tags sharing global scope. No modules, no bundler, no transpiler.
 - **No external dependencies**: Everything is self-contained. No CDN links, no npm packages.
 - **3-year-old audience**: Large visuals, simple choices (max 4 options), encouraging voice feedback. No auto-hints — adult supervision provides contextual scaffolding.

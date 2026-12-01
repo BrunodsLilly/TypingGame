@@ -13,6 +13,7 @@
  *   tap: () => void,
  *   melody: (notes: Array<[number, number]>, beat?: number) => number,
  *   pop: (freq?: number, vol?: number) => void,
+ *   note: (freq: number, instrument?: string) => void,
  *   speak: (text: string, rate?: number, language?: string) => void,
  *   toggle: () => boolean,
  *   enabled: boolean
@@ -127,6 +128,74 @@ const Audio_ = (() => {
         src.start();
     }
 
+    /** @type {DynamicsCompressorNode|null} Shared bus for instrument notes (chords never clip). */
+    let noteBus = null;
+
+    /**
+     * Instrument voices for note(): additive partials [multiple of the
+     * fundamental, waveform, relative gain], decay time, volume, an
+     * optional lowpass that darkens as the note fades, and an optional
+     * pitch "blip" (the robot's boing).
+     */
+    const INSTRUMENTS = {
+        piano: { partials: [[1, 'triangle', 1], [2, 'sine', 0.35], [3, 'sine', 0.12], [4, 'sine', 0.05]], decay: 1.9, vol: 0.34, filter: 3400 },
+        bells: { partials: [[1, 'sine', 1], [2.76, 'sine', 0.28], [5.4, 'sine', 0.1]], decay: 1.5, vol: 0.32 },
+        robot: { partials: [[1, 'square', 1], [1.005, 'sawtooth', 0.4]], decay: 0.5, vol: 0.11, filter: 2200, blip: true },
+    };
+
+    /**
+     * Plays one instrument note (the Piano game). Higher notes ring a little
+     * shorter, like a real piano.
+     * @param {number} freq - Frequency in Hz
+     * @param {string} [instrument='piano'] - 'piano' | 'bells' | 'robot'
+     */
+    function note(freq, instrument = 'piano') {
+        if (!soundEnabled || !freq) return;
+        const c = getCtx();
+        if (!noteBus) {
+            noteBus = c.createDynamicsCompressor();
+            noteBus.threshold.value = -12;
+            noteBus.knee.value = 10;
+            noteBus.ratio.value = 6;
+            noteBus.attack.value = 0.003;
+            noteBus.release.value = 0.25;
+            noteBus.connect(c.destination);
+        }
+        const inst = INSTRUMENTS[instrument] || INSTRUMENTS.piano;
+        const t0 = c.currentTime;
+        const decay = inst.decay * Math.min(1.25, Math.max(0.7, Math.sqrt(330 / freq)));
+        const out = c.createGain();
+        out.gain.setValueAtTime(0.0001, t0);
+        out.gain.exponentialRampToValueAtTime(inst.vol, t0 + 0.006);
+        out.gain.exponentialRampToValueAtTime(0.0001, t0 + decay);
+        if (inst.filter) {
+            const lp = c.createBiquadFilter();
+            lp.type = 'lowpass';
+            lp.frequency.setValueAtTime(inst.filter, t0);
+            lp.frequency.exponentialRampToValueAtTime(inst.filter * 0.35, t0 + decay);
+            out.connect(lp);
+            lp.connect(noteBus);
+        } else {
+            out.connect(noteBus);
+        }
+        inst.partials.forEach(([mult, type, g]) => {
+            const osc = c.createOscillator();
+            const pg = c.createGain();
+            osc.type = type;
+            if (inst.blip) {
+                osc.frequency.setValueAtTime(freq * mult * 1.5, t0);
+                osc.frequency.exponentialRampToValueAtTime(freq * mult, t0 + 0.06);
+            } else {
+                osc.frequency.value = freq * mult;
+            }
+            pg.gain.value = g;
+            osc.connect(pg);
+            pg.connect(out);
+            osc.start(t0);
+            osc.stop(t0 + decay + 0.05);
+        });
+    }
+
     /** Plays a short high-pitched tap sound for UI feedback. */
     function tap() {
         tone(880, 0.06, 'sine', 0.1);
@@ -213,7 +282,7 @@ const Audio_ = (() => {
     initVoice();
     ['pointerdown', 'touchend', 'mousedown', 'keydown'].forEach(ev =>
         window.addEventListener(ev, unlockAudio, { passive: true }));
-    return { correct, wrong, celebration, tap, melody, pop, speak, toggle, get enabled() { return soundEnabled; } };
+    return { correct, wrong, celebration, tap, melody, pop, note, speak, toggle, get enabled() { return soundEnabled; } };
 })();
 
 // Sound button

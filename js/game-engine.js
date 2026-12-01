@@ -182,6 +182,12 @@ const GAME_LEVELS = {
         { name: 'Nine Pieces', ptName: 'Nove Peças', desc: '9 pieces, faint guide', ptDesc: '9 peças, guia clarinho', emoji: '🔍' },
         { name: 'Twelve Pieces', ptName: 'Doze Peças', desc: '12 pieces, no guide!', ptDesc: '12 peças, sem guia!', emoji: '🏆' },
     ],
+    piano: [
+        { name: 'Follow the Lights', ptName: 'Siga as Luzes', desc: 'Tap the glowing keys', ptDesc: 'Toque nas teclas que brilham', emoji: '🌟' },
+        { name: 'Color Notes', ptName: 'Notas Coloridas', desc: 'Match the note colors', ptDesc: 'Combine as cores das notas', emoji: '🎨' },
+        { name: 'Copy Me', ptName: 'Repita Comigo', desc: 'The parrot plays, you copy!', ptDesc: 'O papagaio toca, você repete!', emoji: '🦜' },
+        { name: 'Free Play', ptName: 'Toque Livre', desc: 'Play anything + song box', ptDesc: 'Toque à vontade + caixinha de músicas', emoji: '🎹' },
+    ],
 };
 
 /**
@@ -243,6 +249,7 @@ function goHome() {
     if (typeof farmEndSession === 'function') farmEndSession();
     if (typeof balloonEndSession === 'function') balloonEndSession();
     if (typeof pzEndSession === 'function') pzEndSession();
+    if (typeof pnEndSession === 'function') pnEndSession();
     updateHomeLevelBadges();
     startHomeTips();
 }
@@ -360,7 +367,7 @@ const GAME_TINTS = {
     animals: '#f1c40f', math: '#e67e22', words: '#1abc9c', patterns: '#e056a0',
     rhymes: '#3dc1d3', memory: '#fd79a8', opposites: '#5DADE2', reading: '#e17055', geometry: '#E8A0BF', korean: '#C0392B',
     numberfun: '#6c5ce7', takeaway: '#16a085', fixword: '#a29bfe', portuguese: '#009c3b',
-    wordsearch: '#a3cb38', farm: '#d35400', balloons: '#ff4757', puzzle: '#0984e3',
+    wordsearch: '#a3cb38', farm: '#d35400', balloons: '#ff4757', puzzle: '#0984e3', piano: '#f368e0',
 };
 
 function startGame(game) {
@@ -543,6 +550,10 @@ function describeRound() {
     if (currentGame === 'puzzle' && typeof pzState !== 'undefined' && pzState) {
         return { label: lang === 'pt' ? pzState.def.pt : pzState.def.name, emoji: pzState.def.emoji };
     }
+    // Piano mistakes key on the song, so replaying one jumps into that song
+    if (currentGame === 'piano' && typeof pnState !== 'undefined' && pnState && pnState.song) {
+        return { label: pnTitle(pnState.song), emoji: pnState.song.emoji, word: pnState.song.id };
+    }
     // Some modes (e.g. Math) leave the prompt empty and put the question in
     // the extra area — the key hint bar always describes the round, so fall
     // back to it.
@@ -710,6 +721,10 @@ function nextRound() {
         const wordObj = WORDS_DATA.find(w => w.word === retry.word);
         if (wordObj) selectWord(wordObj);
     }
+    // A Piano mistake replays its song directly, skipping the song picker.
+    if (retry && retry.word && currentGame === 'piano' && typeof pnStartSong === 'function') {
+        pnStartSong(retry.word);
+    }
 }
 
 /** Dispatches to the current game mode's round function. */
@@ -737,6 +752,7 @@ function dispatchRound() {
         case 'farm':      farmRound();      break;
         case 'balloons':  balloonsRound();  break;
         case 'puzzle':    puzzleRound();    break;
+        case 'piano':     pianoRound();     break;
     }
 }
 
@@ -819,6 +835,9 @@ document.addEventListener('keydown', (e) => {
     }
 
     if (inputLocked) return;
+
+    // Piano is touch-only — only Escape (above) works from the keyboard
+    if (currentGame === 'piano') return;
 
     // Words mode: pick phase uses Space + number keys, spelling phase uses letters
     if (currentGame === 'words') {
