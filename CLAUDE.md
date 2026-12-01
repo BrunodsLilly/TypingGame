@@ -20,7 +20,7 @@ There are no tests, linter, or CI pipeline.
 
 ```
 TypingGame/
-  index.html            HTML shell — links CSS and 7 JS files
+  index.html            HTML shell — links CSS and 8 JS files
   css/
     styles.css          All CSS: variables, animations, responsive breakpoints
   js/
@@ -30,6 +30,7 @@ TypingGame/
     i18n.js             Language state (lang), I18N translations dict, t() helper
     game-engine.js      Navigation, state, utils, answer handler, keyboard listener
     game-rounds.js      All game data constants + all round functions + helpers
+    christmas.js        Christmas game (key C): snowy village scene, 5 levels, Santa finale
     progress.js         Progress IIFE (localStorage stats + mistake log) + Progress screen
   CLAUDE.md             This file
 ```
@@ -43,6 +44,7 @@ TypingGame/
 <script src="js/i18n.js"></script>           <!-- defines lang, I18N, t() -->
 <script src="js/game-engine.js"></script>    <!-- needs Audio_, showCelebration, t() -->
 <script src="js/game-rounds.js"></script>    <!-- needs everything above -->
+<script src="js/christmas.js"></script>      <!-- needs everything above (farmShade, mulberry32, …) -->
 <script src="js/progress.js"></script>       <!-- needs everything above; engine calls it via typeof guards -->
 ```
 
@@ -52,7 +54,7 @@ All scripts share the global scope (no modules, no bundler). The load order matt
 
 ### Key Architectural Patterns
 
-**Screen Navigation**: Three `<div class="screen">` elements (`#home`, `#game`, `#progress`) toggled via `.active` class. The `#game` screen is shared across all 23 modes — its content is rebuilt each round.
+**Screen Navigation**: Three `<div class="screen">` elements (`#home`, `#game`, `#progress`) toggled via `.active` class. The `#game` screen is shared across all 24 modes — its content is rebuilt each round.
 
 **Keyboard-First Input**: All interaction is keyboard-driven. Each game mode populates `activeKeyMap` (a dict mapping key strings to choice indices) and sets `correctKey`. The master `keydown` listener in `game-engine.js` dispatches through this map.
 
@@ -65,17 +67,18 @@ All scripts share the global scope (no modules, no bundler). The load order matt
 - Fix the Word mode uses `handleFixWordKeyPress(key)` for free letter typing
 - Memory mode uses `handleMemoryKeyPress(key)` for card flipping
 - Word Search mode uses `handleWordSearchKey(key)` for row/column picking
-- Old MacDonald mode uses `handleFarmKey(key)` for number keys and `farmPointer(e)` for touches on the moving animals
+- Old MacDonald mode (and the Animals game's Animal Farm level) uses `handleFarmKey(key)` for number keys and `farmPointer(e)` for touches on the moving animals
 - Balloon Pop mode uses `handleBalloonKey(key)` for number keys and `balloonPointer(e)` for touches on the rising balloons
 - Puzzles mode uses `pzPick(idx)` (tray buttons via the shared `activeKeyMap`; Space repeats the prompt)
 - School Day mode uses `scPick(idx)` (choice buttons via the shared `activeKeyMap`; Space repeats the prompt via `scSayPrompt()`)
+- Christmas mode uses `handleXmasKey(key)`: number keys pick from the tray (or, in Santa's Sleigh, the house with that number), Space repeats the question
 
-**23 Game Modes** (keys 1-9, 0, E, R, G, K, N, T, F, P, W, M, B, J, D):
+**24 Game Modes** (keys 1-9, 0, E, R, G, K, N, T, F, P, W, M, B, J, C, D):
 1. **Colors** — Find the named color swatch
 2. **Shapes** — Find the named shape (SVG)
 3. **Count** — Count emoji items and press the number
 4. **Letters/ABCs** — See a picture (e.g. a kite), guess what letter it starts with, and press that key
-5. **Animals** — Match animal to its sound
+5. **Animals** — Match animal to its sound (2 levels): Who Says? (classic 4-choice quiz) and Animal Farm, which reuses Old MacDonald's farm engine (`farmStartRound` with `mode: 'sound'`): the cartoon farm animals in natural coats (`FARM_NATURAL_HEX`) wander the farm and the child touches the one that makes the sound ("Who says moo?") or presses its number — 3 animals, 4 faster ones at 3+ stars. A wrong animal pops a speech bubble with its own sound and says it ("That's the pig! It says oink oink."). `farmState.game`/`mode` tell the two games apart; each keeps its own best score (`FARM_BEST_KEYS`)
 6. **Math** — Addition problems with visual emoji groups
 7. **Words** — Pick a word from 3 choices (keys 1/2/3), then spell it letter-by-letter
 8. **Patterns** — Complete the repeating pattern sequence
@@ -93,13 +96,14 @@ W. **Word Search** — Find a word from `WORDS_DATA` hidden in a letter grid (3 
 M. **Old MacDonald** — Cute cartoon farm animals (hand-drawn inline SVG: dog, cat, pig, cow, duck, sheep, chicken, each tinted any of 7 colors) wander Old MacDonald's farm, walking, grazing, blinking and wagging. The child touches the one named in the prompt ("Touch the red dog!") or presses its number (3 levels): Little Farm (3 animals, every kind and color different), Busy Farm (the target's color and kind each appear on another animal), Crazy Farm (a 2×2 of two kinds × two colors, faster). At 3+ stars they move faster and twin colors become look-alikes (red/pink, blue/purple). Correct touches earn points (+10, +15 on the first try) shown on the farm sign; the best score persists in localStorage (`farmBest`). The first round of a session plays the Old MacDonald tune (`Audio_.melody`). Animals move in a `requestAnimationFrame` loop (`farmTick`) that `goHome()` stops via `farmEndSession()`; only the painted SVG shapes are hit-testable so overlapping animals never steal a tap, and near misses count for the closest animal
 B. **Balloon Pop** — Balloons float up from the hills; the child pops only the ones in the named color ("Pop the red balloons!") by touching them or pressing the number on them. Each good pop bursts into confetti, plays a rising note, counts aloud ("One! Two!") and fills a slot on the tally sign; fill every slot to earn a star (3 levels): Balloon Party (3 colors, pop 3), Rainbow Sky (5 colors, pop 4), Tricky Twins (target plus its look-alike colors, fast, pop 5). At 3+ stars balloons rise faster, and level 1 uses all 7 colors while level 2 adds look-alikes. Popping a wrong color is a goofy, kid-friendly disaster: the balloon bursts into a goo SPLAT, a sad "wah-wah-wah-wahhh" plays, a grumpy rain cloud drizzles, and a gust blows one collected balloon off the tally (each counts as one `resetStreak()`). The balloon sequence is precomputed inside `balloonsRound()` (seeded), so replays launch identical balloons; a `requestAnimationFrame` loop (`balloonTick`) floats them, and `goHome()` stops it via `balloonEndSession()`. A speed setting on the Balloon Pop level picker (🐢 Slow / 🚶 Normal / 🐇 Fast / 🚀 Zoom — tap a button or press ←/→; `BALLOON_SPEEDS`, saved in localStorage as `balloonSpeed`) multiplies every level's rise speed. A second toggle there (`N` key or tap; `balloonShowNumbers`, saved as `balloonNumbers`) hides the number badges for touch-screen play — number keys still pop balloons. Each balloon on screen wears the lowest free number key 1-9; only balloon bodies (not strings) are hit-testable
 J. **Puzzles** — Jigsaw picture puzzles where **one puzzle is the whole game** (no five rounds): finishing it fills the last star and triggers the grand finale. A cartoon scene (`PZ_SCENES`: happy farm, rocket in space, under the sea, balloon party, dragon castle, candy land, dinosaur land, animal train, snowy night, bug garden — inline SVG, reusing the farm animal and balloon drawings, with seeded random colors) is cut into real jigsaw pieces with tabs and notches (5 levels: 2, 4, 6, 9, 12 pieces; a faint picture guide on the board fades out at levels 4-5). One empty spot sparkles at a time and the tray offers up to 4 of the still-loose pieces (keys 1-4 or tap); the right one flies into place, a wrong one wiggles (`resetStreak()`). Stars fill in proportion to pieces placed; the scene's name stays a surprise until the last piece, when the picture "comes alive" (CSS animations, spoken line like "You made a rocket in space! Whoosh!"). Every piece is the same scene SVG drawn through its own viewBox and clipped to its outline (`pzPiecePath`), so nothing is sliced. Scene, tabs, hole order and every tray offer are precomputed in `puzzleRound()`, so mistake replay rebuilds the identical puzzle. Switching language mid-puzzle re-labels it (`pzRelabel`) instead of restarting; `goHome()` calls `pzEndSession()`
+C. **Christmas** — Five Christmas activities in one snowy night village (`js/christmas.js`). Whatever the child makes stays for the whole session (`xmasSession`, cosmetic, cleared by `xmasEndSession()` from `goHome()`): ornaments, light strings and bells pile up on the tree, snowmen line up, houses light up, and the tree's star glows brighter with each star. The fifth star triggers `xmFinale()`: the star blazes, the snow thickens and Santa's sleigh flies across the moon to "Jingle Bells" ("Merry Christmas, Lua!"), then the shared grand finale. The first round of a session plays "We Wish You a Merry Christmas". Levels (`XM_LEVEL_KINDS`): **Trim the Tree** (colors + counting: "Hang 3 red ornaments!" — tap the ornament N times, each flies onto the tree and is counted aloud; at 3+ stars two colors at once, where an extra one of a color is a mistake, so the child must know when to stop), **Twinkle Lights** (patterns: AB, then AAB/ABB/ABC with the gap anywhere at 3+ stars; the finished string lights up in a chase and moves onto the tree), **Build a Snowman** (biggest → medium → smallest snowball, each from a fresh tray of three, with "too big/too small" feedback; then find the carrot among silly noses, which get tried on and fall off; sizes are closer at 3+ stars), **Jingle Bells** (the bells play a short tune, the child rings it back; 2 notes on 3 bells, 3 notes on 4 bells at 3+ stars; a wrong bell replays the tune), **Santa's Sleigh** (numerals: "Santa has a present for house 4!" — tap the house or press 4; the sleigh drops the present down its chimney; at 3+ stars numbers go to 9, or the tag shows dots to count). Uses `Audio_.bell()`/`Audio_.jingle()` and `Audio_.melody(..., 'bell')`. All randomness happens inside `xmasRound()`, so replays rebuild the same round; switching language relabels the round (`xmasRelabel`) instead of restarting it
 
 D. **School Day** — Get ready for school with a hand-drawn cartoon kid (inline SVG, `scKidSVG(wardrobe)`; every wearable is a layer, and items without a good emoji — raincoat, rain boots, winter hat — get choice icons cropped from the kid drawing via `scItemVisual`). 4 levels, 3 choices (4 at 3+ stars): **Get Dressed** (the kid starts in pajamas; "Put on your shirt!" — shirt → pants → socks → shoes → backpack, one item per star, so the outfit is derived from `stars` and replays exactly), **Morning Steps** (`SC_ROUTINE`: wake up → potty → brush teeth → get dressed → breakfast → shoes → backpack → bus → school; "What comes next?" with the last 2 steps shown, 1 at 3+ stars; distractors are always 3+ steps away so household order differences never make a wrong answer right; wrong picks explain "We already did that!" / "Not yet!"), **Pack Your Bag** ("What goes in your backpack?" — school things vs. silly too-big things like a bathtub or an elephant, which bonk off the bag; packed items peek out of the backpack (`scPacked`, display-only); at 3+ stars it sometimes flips to "What stays home?"), **Weather Ready** (sunny/rainy/snowy animated scene; pick what you need; a wrong pick is tried on for a moment — shorts in the snow — with a 🥶/🥵/💦 reaction). `goHome()` calls `scEndSession()`
-**Progressive Difficulty**: Colors (advanced colors at 3+), Count, Math, Patterns, Words, More & Less, Take Away, Fix the Word, Word Search (longer words, trickier filler letters), and Old MacDonald (faster animals, look-alike colors), Balloon Pop (faster balloons, more and look-alike colors), and School Day (4 choices, fewer routine clues, "What stays home?") get harder at 3+ stars. Puzzles gets harder by level only (more pieces, fainter guide), since one puzzle is a whole game.
+**Progressive Difficulty**: Colors (advanced colors at 3+), Count, Math, Patterns, Words, More & Less, Take Away, Fix the Word, Word Search (longer words, trickier filler letters), Old MacDonald (faster animals, look-alike colors), Animals' Animal Farm level (4 faster animals), Balloon Pop (faster balloons, more and look-alike colors), School Day (4 choices, fewer routine clues, "What stays home?"), and every Christmas level get harder at 3+ stars. Puzzles gets harder by level only (more pieces, fainter guide), since one puzzle is a whole game.
 
 **No Answer Giveaways**: Choice-based games do NOT highlight the correct answer or auto-hint. The child is expected to be supervised by an adult who provides contextual help when needed. Voice prompts ask the question without revealing which key to press.
 
-**Audio**: `Audio_` singleton in `audio.js` using Web Audio API for sound effects (tones) and Web Speech API (`SpeechSynthesis`) for voice prompts. No external audio files or API keys.
+**Audio**: `Audio_` singleton in `audio.js` using Web Audio API for sound effects (tones, bells) and Web Speech API (`SpeechSynthesis`) for voice prompts. No external audio files or API keys.
 
 **Progress**: 5-star system per session, streak counter with fire badge at 3+ (animated fire at 5+). Completing all 5 stars triggers a grand finale celebration with multi-wave particle burst.
 
