@@ -65,7 +65,7 @@ All scripts share the global scope (no modules, no bundler). The load order matt
 - Fix the Word mode uses `handleFixWordKeyPress(key)` for free letter typing
 - Memory mode uses `handleMemoryKeyPress(key)` for card flipping
 - Word Search mode uses `handleWordSearchKey(key)` for row/column picking
-- Old MacDonald mode uses `handleFarmKey(key)` for number keys and `farmPointer(e)` for touches on the moving animals
+- Old MacDonald mode (and the Animals game's Animal Farm level) uses `handleFarmKey(key)` for number keys and `farmPointer(e)` for touches on the moving animals
 - Balloon Pop mode uses `handleBalloonKey(key)` for number keys and `balloonPointer(e)` for touches on the rising balloons
 - Puzzles mode uses `pzPick(idx)` (tray buttons via the shared `activeKeyMap`; Space repeats the prompt)
 - Where Is It? picture levels use `handleWhereisKey(key)` for number keys and `wiPointer(e)` for touches on the picture (its riddle level uses the shared `handleAnswer`)
@@ -75,7 +75,7 @@ All scripts share the global scope (no modules, no bundler). The load order matt
 2. **Shapes** — Find the named shape (SVG)
 3. **Count** — Count emoji items and press the number
 4. **Letters/ABCs** — See a picture (e.g. a kite), guess what letter it starts with, and press that key
-5. **Animals** — Match animal to its sound
+5. **Animals** — Match animal to its sound (2 levels): Who Says? (classic 4-choice quiz) and Animal Farm, which reuses Old MacDonald's farm engine (`farmStartRound` with `mode: 'sound'`): the cartoon farm animals in natural coats (`FARM_NATURAL_HEX`) wander the farm and the child touches the one that makes the sound ("Who says moo?") or presses its number — 3 animals, 4 faster ones at 3+ stars. A wrong animal pops a speech bubble with its own sound and says it ("That's the pig! It says oink oink."). `farmState.game`/`mode` tell the two games apart; each keeps its own best score (`FARM_BEST_KEYS`)
 6. **Math** — Addition problems with visual emoji groups
 7. **Words** — Pick a word from 3 choices (keys 1/2/3), then spell it letter-by-letter
 8. **Patterns** — Complete the repeating pattern sequence
@@ -96,7 +96,7 @@ J. **Puzzles** — Jigsaw picture puzzles where **one puzzle is the whole game**
 
 I. **Where Is It?** (PT: *Cadê?*) — Learn body parts, clothes and things in the room (5 levels). Levels 1-4 show a big hand-drawn SVG picture — My Face (hair, eyes, ears, nose, mouth; + eyebrows, cheeks, chin, neck), My Body (a whole kid: head, arms, hands, tummy, legs, feet; + neck, shoulders, elbows, fingers, knees, toes), Get Dressed (the kid in a random outfit, one item per slot: hat/cap/winter hat, glasses/sunglasses, scarf, shirt/dress/sweater/coat, mittens, pants/shorts/skirt, shoes/socks/boots), My Room (a bedroom with bed, pillow, teddy bear, lamp, table, window, curtains, door, clock, picture, books, plant, rug, ball, toy box, chair). Four things get numbered callouts (dashed leader lines on the kid pictures, badges beside the thing in the room). "Where is the nose?" / "Cadê o nariz?" — touch the thing itself or its badge, or press 1-4 (Space repeats). A wrong touch names what was touched ("That's the ear! Where is the nose?"); a right one glows, sparkles, and gives the child something to do for real ("Touch your nose! Beep!", "Clap your hands!") or a fact ("We sleep in the bed."). Easy words before 3 stars, all words after. Kid look (skin tone, hair color/style), outfit and colors are seeded, so replays are identical. Only `.wi-part` groups are hit-testable (`elementFromPoint`, topmost wins), with invisible enlarged hit shapes for small parts. Level 5, What Is It For?, is riddles with 4 emoji choices ("What do we see with?" → 👀); each riddle's `avoid` list keeps other fair answers out of the wrong choices. Data: `WI_FACE_PARTS`, `WI_BODY_PARTS`, `WI_CLOTHES` (+ `WI_SLOT_SPOTS`), `WI_ROOM_THINGS`, `WI_THINGS`, `WI_RIDDLES`; each item carries PT gender/plural (`g`, `ptPl`; EN `pl`) for "Cadê o/a/os/as…", "Essa é a…", etc.
 
-**Progressive Difficulty**: Colors (advanced colors at 3+), Count, Math, Patterns, Words, More & Less, Take Away, Fix the Word, Word Search (longer words, trickier filler letters), and Old MacDonald (faster animals, look-alike colors), Balloon Pop (faster balloons, more and look-alike colors), and Where Is It? (more and trickier words) get harder at 3+ stars. Puzzles gets harder by level only (more pieces, fainter guide), since one puzzle is a whole game.
+**Progressive Difficulty**: Colors (advanced colors at 3+), Count, Math, Patterns, Words, More & Less, Take Away, Fix the Word, Word Search (longer words, trickier filler letters), Old MacDonald (faster animals, look-alike colors), Animals' Animal Farm level (4 faster animals), Balloon Pop (faster balloons, more and look-alike colors), and Where Is It? (more and trickier words) get harder at 3+ stars. Puzzles gets harder by level only (more pieces, fainter guide), since one puzzle is a whole game.
 
 **No Answer Giveaways**: Choice-based games do NOT highlight the correct answer or auto-hint. The child is expected to be supervised by an adult who provides contextual help when needed. Voice prompts ask the question without revealing which key to press.
 
