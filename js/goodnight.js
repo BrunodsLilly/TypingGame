@@ -262,10 +262,10 @@ function gnAnimalSVG(kind, info, hex, quilt) {
 
   // The quilt, drawn over the body but under the head
   const [qc, qd] = quilt;
-  const dots = [[28, 74], [42, 66], [56, 79], [70, 68], [80, 84], [34, 90], [64, 93]]
+  const dots = [[28, 74], [42, 66], [56, 79], [70, 68], [82, 84], [30, 88], [62, 94]]
     .map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2.6" fill="${qd}"/>`).join('');
   const blanket = `<g class="gn-blanket" style="transform-origin:50px 60px">
-      <path d="M11 104 Q5 70 18 58 Q46 44 86 50 Q97 72 95 104 Q52 110 11 104 Z" fill="${qc}" ${FARM_S}/>
+      <path d="M14 94 Q6 68 18 58 Q46 44 86 50 Q97 70 93 94 Q52 112 14 94 Z" fill="${qc}" ${FARM_S}/>
       ${dots}
       <path d="M18 58 Q46 44 86 50 Q89 55 89.5 60 Q50 53 14 67 Q14 61 18 58 Z" fill="#fdf6ea" ${FARM_S}/>
       <path d="M19 63 Q48 51 86 55.5" fill="none" stroke="${qc}" stroke-width="1.4" stroke-dasharray="3 3" stroke-linecap="round"/>
