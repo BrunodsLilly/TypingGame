@@ -1038,10 +1038,14 @@ document.addEventListener('keydown', (e) => {
         return;
     }
 
-    // School Day: Space repeats the question; number keys go through activeKeyMap below
-    if (currentGame === 'school' && key === ' ') {
-        e.preventDefault();
-        if (typeof scSayPrompt === 'function') scSayPrompt();
+    // School Day: number keys pick the tile in the scene, Space repeats the question
+    if (currentGame === 'school') {
+        if (key === ' ') {
+            e.preventDefault();
+            scSayPrompt();
+        } else if (/^[1-4]$/.test(key)) {
+            handleSchoolKey(key);
+        }
         return;
     }
 

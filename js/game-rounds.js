@@ -7145,24 +7145,47 @@ function scItemVisual(id) {
 /** Item name in the current language. */
 function scItemName(id) { return lang === 'pt' ? SC_ITEMS[id].pt : SC_ITEMS[id].en; }
 
-/** Builds the choice buttons (keys 1-N). Each option: {visual, en, pt}. */
+/**
+ * The scene frame shared by every level: full-width background layers
+ * (`back`), the level's centerpiece (`stage`: the kid, the backpack, the
+ * routine cards) and the option tiles, which live inside the scene — beside
+ * the stage on wide screens, on the floor below it on tall ones.
+ */
+function scSceneHTML(cls, back, stage) {
+  return `<div class="sc-scene ${cls}">${back}<div class="sc-stage">${stage}</div>` +
+    `<div class="sc-opts" id="sc-opts"></div></div>`;
+}
+
+/** Fills the scene's option tiles (keys 1-N). Each option: {visual, en, pt}. */
 function scRenderChoices(options) {
   activeKeyMap = {};
-  choicesEl.className = 'choices sc-choices';
-  choicesEl.style.setProperty('--sc-cols', options.length);
+  choicesEl.className = 'choices';
   choicesEl.innerHTML = '';
+  const box = document.getElementById('sc-opts');
+  box.dataset.n = options.length;
   options.forEach((opt, i) => {
     const keyNum = String(i + 1);
     const btn = document.createElement('button');
-    btn.className = 'choice-btn sc-choice';
+    btn.className = 'sc-opt';
     btn.dataset.key = keyNum;
-    btn.innerHTML = `<span class="choice-visual">${opt.visual}</span>${bilingualLabel(scCap(opt.en), scCap(opt.pt))}` +
-      `<span class="choice-keycap">${keycapHTML(keyNum)}</span>`;
+    const label = lang === 'pt'
+      ? `${scCap(opt.pt)}<span class="sc-opt-alt">${scCap(opt.en)}</span>`
+      : scCap(opt.en);
+    btn.innerHTML = `<span class="sc-opt-key">${keycapHTML(keyNum)}</span>` +
+      `<span class="sc-opt-visual">${opt.visual}</span><span class="sc-opt-label">${label}</span>`;
     btn.addEventListener('click', () => scPick(i));
-    choicesEl.appendChild(btn);
-    activeKeyMap[keyNum] = i;
+    box.appendChild(btn);
   });
   setKeyHint(t('scHint').replace('%d', options.length));
+}
+
+/** Number key → the tile with that number (with a press animation). */
+function handleSchoolKey(key) {
+  const btn = document.querySelector(`#sc-opts .sc-opt[data-key="${key}"]`);
+  if (!btn) return;
+  btn.classList.add('key-active');
+  setTimeout(() => btn.classList.remove('key-active'), 150);
+  scPick(parseInt(key, 10) - 1);
 }
 
 /** A random encouragement word to lead the "yay" line. */
@@ -7180,7 +7203,6 @@ function scSayPrompt() {
 function scEndSession() {
   if (schoolState && schoolState.revertTimer) clearTimeout(schoolState.revertTimer);
   schoolState = null;
-  if (choicesEl.classList.contains('sc-choices')) choicesEl.className = 'choices';
 }
 
 /** Dispatches to the current level's round. */
@@ -7199,7 +7221,7 @@ function schoolRound() {
 function scPick(i) {
   const st = schoolState;
   if (!st || inputLocked || st.answered) return;
-  const btn = choicesEl.querySelectorAll('.choice-btn')[i];
+  const btn = document.querySelectorAll('#sc-opts .sc-opt')[i];
   if (!btn) return;
 
   if (i === st.correctIdx) {
@@ -7253,12 +7275,10 @@ function scDressRound() {
   const ids = shuffle([targetId, ...shuffle(pool).slice(0, n - 1)]);
   const wardrobe = scWear(SC_PAJAMAS, worn);
 
-  extraArea.innerHTML = `<div class="sc-scene sc-bedroom">
-      <div class="sc-window"><div class="sc-win-sun"></div><div class="sc-win-bar"></div></div>
-      <div class="sc-floor"></div><div class="sc-rug"></div>
-      <div class="sc-bed">🛏️</div><div class="sc-teddy">🧸</div>
-      <div class="sc-kid" id="sc-kid">${scKidSVG(wardrobe)}</div>
-    </div>`;
+  extraArea.innerHTML = scSceneHTML('sc-bedroom', '<div class="sc-floor"></div>',
+    `<div class="sc-window"><div class="sc-win-sun"></div><div class="sc-win-bar"></div></div>
+     <div class="sc-rug"></div><div class="sc-teddy">🧸</div>
+     <div class="sc-kid" id="sc-kid">${scKidSVG(wardrobe)}</div>`);
   promptEmoji.textContent = '';
   const name = lang === 'pt' ? target.pa : target.en;
   promptText.innerHTML = t('scPutOn').replace('%s', `<strong>${name}</strong>`);
@@ -7308,8 +7328,8 @@ function scRoutineRound() {
   let cards = '';
   prev.forEach(k => { cards += scStepCard(SC_ROUTINE[k], 'sc-done') + '<span class="sc-arrow">➜</span>'; });
   cards += `<div class="sc-step sc-q" id="sc-q"><span class="sc-step-emoji">❓</span><span class="sc-step-label">&nbsp;</span></div>`;
-  extraArea.innerHTML = `<div class="sc-scene sc-morning"><div class="sc-sunrise"></div>
-      <div class="sc-hill"></div><div class="sc-steps">${cards}</div></div>`;
+  extraArea.innerHTML = scSceneHTML('sc-morning', '<div class="sc-hill"></div>',
+    `<div class="sc-sunrise"></div><div class="sc-steps">${cards}</div>`);
 
   promptEmoji.textContent = '';
   promptText.textContent = t('whatNext');
@@ -7379,7 +7399,7 @@ function scPackRound() {
   const answer = flip ? home[0] : school[0];
   const opts = shuffle([answer, ...(flip ? school : home).slice(0, n - 1)]);
 
-  extraArea.innerHTML = `<div class="sc-scene sc-hall"><div class="sc-hooks"></div><div class="sc-floor"></div>${scBagHTML()}</div>`;
+  extraArea.innerHTML = scSceneHTML('sc-hall', '<div class="sc-hooks"></div><div class="sc-floor"></div>', scBagHTML());
   promptEmoji.textContent = '';
   const q = t(flip ? 'scHomeQ' : 'scPackQ');
   promptText.textContent = q;
@@ -7419,7 +7439,7 @@ function scPackRound() {
 function scWeatherFX(id) {
   let s = '';
   if (id === 'sunny') {
-    s += '<div class="sc-sun"></div><div class="sc-cloud" style="top:14%; left:8%"></div><div class="sc-cloud sc-cloud-b" style="top:26%; left:58%"></div>';
+    s += '<div class="sc-cloud" style="top:10%; left:6%"></div><div class="sc-cloud sc-cloud-b" style="top:22%; left:56%"></div>';
   } else if (id === 'rainy') {
     s += '<div class="sc-cloud sc-cloud-dark" style="top:6%; left:10%"></div><div class="sc-cloud sc-cloud-dark sc-cloud-b" style="top:4%; left:60%"></div>';
     for (let i = 0; i < 28; i++) {
@@ -7430,7 +7450,6 @@ function scWeatherFX(id) {
     for (let i = 0; i < 26; i++) {
       s += `<span class="sc-flake" style="left:${(i * 41) % 100}%; animation-delay:${((i * 0.61) % 4).toFixed(2)}s; animation-duration:${(3.5 + (i % 5) * 0.5).toFixed(2)}s; font-size:${0.8 + (i % 3) * 0.35}rem">❄</span>`;
     }
-    s += '<div class="sc-snowman">⛄</div>';
   }
   return s;
 }
@@ -7441,9 +7460,9 @@ function scWeatherRound() {
   const ans = w.items[Math.floor(Math.random() * w.items.length)];
   const ids = shuffle([ans, ...shuffle(w.wrong).slice(0, n - 1)]);
 
-  extraArea.innerHTML = `<div class="sc-scene sc-out sc-${w.id}">${scWeatherFX(w.id)}<div class="sc-ground"></div>
-      <div class="sc-kid" id="sc-kid">${scKidSVG(SC_DRESSED)}</div>
-      <div class="sc-react" id="sc-react"></div></div>`;
+  const decor = { sunny: '<div class="sc-sun"></div>', rainy: '', snowy: '<div class="sc-snowman">⛄</div>' }[w.id];
+  extraArea.innerHTML = scSceneHTML(`sc-out sc-${w.id}`, scWeatherFX(w.id) + '<div class="sc-ground"></div>',
+    `${decor}<div class="sc-kid" id="sc-kid">${scKidSVG(SC_DRESSED)}</div><div class="sc-react" id="sc-react"></div>`);
   promptEmoji.textContent = '';
   const say = lang === 'pt' ? w.pt : w.en;
   promptText.innerHTML = `${w.emoji} ${say} <strong>${t('scNeed')}</strong>`;
