@@ -151,6 +151,7 @@ const PN_SONGS = [
     ['C.75 C.25 D C F E2', 'Hap-py birth-day to you,'],
     ['C.75 C.25 D C G F2', 'hap-py birth-day to you,'],
     ['C.75 C.25 c A F E D2', 'hap-py birth-day dear frie-end,'],
+    ['A G F2', 'dear Ba-by,'],
     ['A#.75 A#.25 A F G F2', 'hap-py birth-day to you!'],
   ] },
 ];
