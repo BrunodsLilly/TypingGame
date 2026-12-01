@@ -189,6 +189,9 @@ body {
     0%, 100% { transform: rotate(-4deg) scale(1); filter: drop-shadow(0 0 0 rgba(255, 215, 0, 0)); }
     50% { transform: rotate(4deg) scale(1.08); filter: drop-shadow(0 0 8px rgba(255, 215, 0, 0.85)); }
 }
+.game-card.bus { border-color: #f39c12;            } .game-card.bus::before { background: #f39c12; }
+.game-card.feed { border-color: #20bf6b;           } .game-card.feed::before { background: #20bf6b; }
+.game-card.goodnight { border-color: #3c40c6;      } .game-card.goodnight::before { background: #3c40c6; }
 
 /* ===== Keycap badges ===== */
 .keycap {
