@@ -5813,7 +5813,7 @@ function pzComplete() {
 }
 
 // ============================================
-// Trace It — Apple Pencil / finger tracing (key D)
+// Trace It — Apple Pencil / finger tracing (key A)
 // ============================================
 //
 // A figure (a line, shape, number, or letter) is drawn as a soft "road" on a
@@ -6778,4 +6778,717 @@ function handleTraceKey(key) {
   if (key === ' ') trSayPrompt();
   else if (key === 'h') trShowMe();
   else if (key === 'backspace' || key === 'delete') trStartOver();
+}
+
+// ============================================
+// SCHOOL DAY — get ready for school (key D)
+// ============================================
+// Four levels, all choice-based (keys 1-4 or tap):
+//   1. Get Dressed   — a cartoon kid in pajamas; put on the named item.
+//                      The outfit is tied to the star count (shirt → pants →
+//                      socks → shoes → backpack), so a replayed mistake shows
+//                      exactly the outfit it was made with.
+//   2. Morning Steps — wake up → potty → … → school: what comes next?
+//   3. Pack Your Bag — what goes in the backpack? (silly distractors: a
+//                      bathtub, an elephant). At 3+ stars it sometimes flips
+//                      to "What stays home?".
+//   4. Weather Ready — sunny, rainy or snowy: pick what you need. A wrong
+//                      pick is tried on for a moment (shorts in the snow!)
+//                      with a 🥶/🥵/💦 reaction before coming back off.
+
+/** Cartoon outline color for the school drawings (matches the farm). */
+const SC_OL = '#4a2c1d';
+const SC_S = `stroke="${SC_OL}" stroke-width="2.5" stroke-linejoin="round"`;
+const SC_SKIN = '#f5c6a0';
+const SC_HAIR = '#6b3e1e';
+
+/**
+ * Everything the kid can wear. `emoji: null` items have no good emoji and are
+ * drawn from the kid's own SVG parts instead (scItemVisual). `pa` is the
+ * Portuguese name with its article; `pl` marks English plurals. `part` is the
+ * wardrobe slot the item fills.
+ * @type {Object<string, {emoji: string|null, en: string, pt: string, pa: string, pl?: boolean, part: string}>}
+ */
+const SC_ITEMS = {
+  shirt:      { emoji: '👕', en: 'shirt', pt: 'camiseta', pa: 'a camiseta', part: 'top' },
+  pants:      { emoji: '👖', en: 'pants', pt: 'calça', pa: 'a calça', pl: true, part: 'bottom' },
+  socks:      { emoji: '🧦', en: 'socks', pt: 'meias', pa: 'as meias', pl: true, part: 'socks' },
+  shoes:      { emoji: '👟', en: 'shoes', pt: 'tênis', pa: 'o tênis', pl: true, part: 'feet' },
+  backpack:   { emoji: '🎒', en: 'backpack', pt: 'mochila', pa: 'a mochila', part: 'backpack' },
+  mittens:    { emoji: '🧤', en: 'mittens', pt: 'luvas', pa: 'as luvas', pl: true, part: 'mittens' },
+  scarf:      { emoji: '🧣', en: 'scarf', pt: 'cachecol', pa: 'o cachecol', part: 'scarf' },
+  sunglasses: { emoji: '🕶️', en: 'sunglasses', pt: 'óculos de sol', pa: 'os óculos de sol', pl: true, part: 'glasses' },
+  sunhat:     { emoji: '👒', en: 'sun hat', pt: 'chapéu', pa: 'o chapéu', part: 'hat' },
+  shorts:     { emoji: '🩳', en: 'shorts', pt: 'bermuda', pa: 'a bermuda', pl: true, part: 'bottom' },
+  flipflops:  { emoji: '🩴', en: 'flip-flops', pt: 'chinelos', pa: 'os chinelos', pl: true, part: 'feet' },
+  umbrella:   { emoji: '☂️', en: 'umbrella', pt: 'guarda-chuva', pa: 'o guarda-chuva', part: 'umbrella' },
+  raincoat:   { emoji: null, en: 'raincoat', pt: 'capa de chuva', pa: 'a capa de chuva', part: 'top' },
+  rainboots:  { emoji: null, en: 'rain boots', pt: 'galochas', pa: 'as galochas', pl: true, part: 'feet' },
+  coat:       { emoji: '🧥', en: 'coat', pt: 'casaco', pa: 'o casaco', part: 'top' },
+  winterhat:  { emoji: null, en: 'winter hat', pt: 'gorro', pa: 'o gorro', part: 'hat' },
+  crown:      { emoji: '👑', en: 'crown', pt: 'coroa', pa: 'a coroa', part: 'hat' },
+};
+
+/** Level 1's dressing order — one item per star. */
+const SC_DRESS_STEPS = ['shirt', 'pants', 'socks', 'shoes', 'backpack'];
+
+/** Extra (wrong) choices for Level 1, mixed with the other dressing steps. */
+const SC_DRESS_EXTRAS = ['mittens', 'scarf', 'sunglasses', 'sunhat', 'crown', 'coat', 'flipflops'];
+
+/** Starting outfits: pajamas (Level 1) and the school outfit (Level 4). */
+const SC_PAJAMAS = { top: 'pj', bottom: 'pj', socks: false, feet: 'bare' };
+const SC_DRESSED = { top: 'shirt', bottom: 'jeans', socks: true, feet: 'sneakers' };
+
+/**
+ * The morning routine, in order. Distractors are always 3+ steps away from
+ * the answer, so families who brush before or after breakfast never see a
+ * "wrong" answer that is right in their house.
+ */
+const SC_ROUTINE = [
+  { emoji: '⏰', en: 'Wake up', pt: 'Acordar', did: 'We woke up.', ptDid: 'Acordamos.', now: 'Time to wake up!', ptNow: 'Hora de acordar!' },
+  { emoji: '🚽', en: 'Go potty', pt: 'Ir ao banheiro', did: 'We went potty.', ptDid: 'Fomos ao banheiro.', now: 'Time to go potty!', ptNow: 'Hora de ir ao banheiro!' },
+  { emoji: '🪥', en: 'Brush teeth', pt: 'Escovar os dentes', did: 'We brushed our teeth.', ptDid: 'Escovamos os dentes.', now: 'Time to brush our teeth!', ptNow: 'Hora de escovar os dentes!' },
+  { emoji: '👕', en: 'Get dressed', pt: 'Vestir a roupa', did: 'We got dressed.', ptDid: 'Vestimos a roupa.', now: 'Time to get dressed!', ptNow: 'Hora de vestir a roupa!' },
+  { emoji: '🥣', en: 'Eat breakfast', pt: 'Tomar café', did: 'We ate breakfast.', ptDid: 'Tomamos café da manhã.', now: 'Time to eat breakfast!', ptNow: 'Hora do café da manhã!' },
+  { emoji: '👟', en: 'Shoes on', pt: 'Calçar o tênis', did: 'We put on our shoes.', ptDid: 'Calçamos o tênis.', now: 'Time to put on our shoes!', ptNow: 'Hora de calçar o tênis!' },
+  { emoji: '🎒', en: 'Grab backpack', pt: 'Pegar a mochila', did: 'We grabbed our backpack.', ptDid: 'Pegamos a mochila.', now: 'Time to grab our backpack!', ptNow: 'Hora de pegar a mochila!' },
+  { emoji: '🚌', en: 'Ride to school', pt: 'Ir pra escola', did: 'We rode to school.', ptDid: 'Fomos pra escola.', now: 'Time to go to school!', ptNow: 'Hora de ir pra escola!' },
+  { emoji: '🏫', en: 'Hello, school!', pt: 'Oi, escola!', did: '', ptDid: '', now: 'We made it to school!', ptNow: 'Chegamos na escola!' },
+];
+
+/** Things that go in a school backpack. */
+const SC_SCHOOL_THINGS = [
+  { emoji: '📚', en: 'books', pt: 'livros' },
+  { emoji: '✏️', en: 'pencil', pt: 'lápis' },
+  { emoji: '🖍️', en: 'crayons', pt: 'giz de cera' },
+  { emoji: '📓', en: 'notebook', pt: 'caderno' },
+  { emoji: '🍎', en: 'apple', pt: 'maçã' },
+  { emoji: '🥪', en: 'sandwich', pt: 'sanduíche' },
+  { emoji: '🧃', en: 'juice box', pt: 'suquinho' },
+  { emoji: '✂️', en: 'scissors', pt: 'tesoura' },
+  { emoji: '📏', en: 'ruler', pt: 'régua' },
+  { emoji: '🍌', en: 'banana', pt: 'banana' },
+  { emoji: '🖌️', en: 'paintbrush', pt: 'pincel' },
+];
+
+/** Things that very much do NOT fit in a backpack. `a`/`pa` carry articles. */
+const SC_HOME_THINGS = [
+  { emoji: '🛁', en: 'bathtub', a: 'A bathtub', pt: 'banheira', pa: 'A banheira' },
+  { emoji: '🛏️', en: 'bed', a: 'A bed', pt: 'cama', pa: 'A cama' },
+  { emoji: '🚽', en: 'toilet', a: 'A toilet', pt: 'privada', pa: 'A privada' },
+  { emoji: '🛋️', en: 'couch', a: 'A couch', pt: 'sofá', pa: 'O sofá' },
+  { emoji: '🐘', en: 'elephant', a: 'An elephant', pt: 'elefante', pa: 'O elefante' },
+  { emoji: '🦒', en: 'giraffe', a: 'A giraffe', pt: 'girafa', pa: 'A girafa' },
+  { emoji: '🚗', en: 'car', a: 'A car', pt: 'carro', pa: 'O carro' },
+  { emoji: '🏠', en: 'house', a: 'A house', pt: 'casa', pa: 'A casa' },
+  { emoji: '🐄', en: 'cow', a: 'A cow', pt: 'vaca', pa: 'A vaca' },
+  { emoji: '🌳', en: 'tree', a: 'A tree', pt: 'árvore', pa: 'A árvore' },
+  { emoji: '📺', en: 'TV', a: 'A TV', pt: 'TV', pa: 'A TV' },
+];
+
+/**
+ * Weather for Level 4. `wrong` lists only clearly-wrong picks (no umbrella on
+ * a sunny day, no rain boots in snow — both are reasonable choices).
+ */
+const SC_WEATHER = [
+  {
+    id: 'sunny', emoji: '☀️', en: "It's sunny!", pt: 'Está fazendo sol!',
+    items: ['sunglasses', 'sunhat', 'shorts', 'flipflops'],
+    wrong: ['mittens', 'scarf', 'coat', 'winterhat', 'raincoat', 'rainboots'],
+    good: 'Perfect for the sun!', ptGood: 'Perfeito pro sol!',
+    bad: 'Phew! Too hot for that!', ptBad: 'Ufa! Muito calor pra isso!', react: '🥵',
+  },
+  {
+    id: 'rainy', emoji: '🌧️', en: "It's rainy!", pt: 'Está chovendo!',
+    items: ['umbrella', 'raincoat', 'rainboots'],
+    wrong: ['sunglasses', 'sunhat', 'mittens'],
+    good: 'Perfect for the rain!', ptGood: 'Perfeito pra chuva!',
+    bad: "Oh no! You'll get all wet!", ptBad: 'Ah não! Vai molhar tudo!', react: '💦',
+  },
+  {
+    id: 'snowy', emoji: '❄️', en: "It's snowy!", pt: 'Está nevando!',
+    items: ['mittens', 'scarf', 'coat', 'winterhat'],
+    wrong: ['sunhat', 'shorts', 'flipflops'],
+    good: 'Perfect for the snow!', ptGood: 'Perfeito pra neve!',
+    bad: 'Brrr! Too cold for that!', ptBad: 'Brrr! Muito frio pra isso!', react: '🥶',
+  },
+];
+
+/**
+ * Current School Day round. `onCorrect`/`onWrong` update the scene; `yay` is
+ * the line spoken on a correct answer.
+ * @type {null|{level: number, correctIdx: number, answered: boolean, say: string, prompt: string,
+ *   yay: string, desc: {label: string, emoji: string}, onCorrect: () => void, onWrong: (i: number) => string,
+ *   revertTimer?: number}}
+ */
+let schoolState = null;
+
+/** Backpack contents shown on Level 3 (display only — not part of the seeded round). */
+let scPacked = [];
+
+/** Capitalizes the first letter. */
+function scCap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+
+/** An outlined round-capped stroke (arms, sleeves, straps). */
+function scStroke(d, w, color) {
+  return `<path d="${d}" fill="none" stroke="${SC_OL}" stroke-width="${w + 5}" stroke-linecap="round"/>` +
+    `<path d="${d}" fill="none" stroke="${color}" stroke-width="${w}" stroke-linecap="round"/>`;
+}
+
+/** A five-point star path centered at (cx, cy). */
+function scStarPath(cx, cy, r) {
+  let d = '';
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r;
+    d += (i ? 'L' : 'M') + (cx + rr * Math.cos(a)).toFixed(1) + ' ' + (cy + rr * Math.sin(a)).toFixed(1);
+  }
+  return d + 'Z';
+}
+
+const SC_ARM = { l: 'M76 146 Q62 172 58 196', r: 'M124 146 Q138 172 142 196' };
+const SC_SHORT_SLEEVE = { l: 'M76 146 Q70 158 67 167', r: 'M124 146 Q130 158 133 167' };
+
+/** Torso + arms for a top ('pj' | 'shirt' | 'raincoat' | 'coat'). `bare` skips the skin. */
+function scTopSVG(top, bare = false) {
+  const looks = {
+    pj:       { c: '#b39ddb', torso: 'M72 140 Q100 132 128 140 L132 204 Q100 210 68 204 Z', long: true },
+    shirt:    { c: '#29b6f6', torso: 'M72 140 Q100 132 128 140 L132 204 Q100 210 68 204 Z', long: false },
+    raincoat: { c: '#ffd43b', torso: 'M70 140 Q100 132 130 140 L138 226 Q100 232 62 226 Z', long: true },
+    coat:     { c: '#ef5350', torso: 'M70 140 Q100 132 130 140 L136 220 Q100 226 64 220 Z', long: true },
+  };
+  const L = looks[top];
+  let s = '';
+  // Arms first (skin), then the torso, then sleeves on top
+  if (!bare) s += scStroke(SC_ARM.l, 12, SC_SKIN) + scStroke(SC_ARM.r, 12, SC_SKIN);
+  s += `<path d="${L.torso}" fill="${L.c}" ${SC_S}/>`;
+  if (top === 'pj') {
+    s += `<path d="${scStarPath(88, 162, 5)}" fill="#fff176"/><path d="${scStarPath(113, 178, 5)}" fill="#fff176"/>` +
+      `<path d="${scStarPath(92, 192, 4)}" fill="#fff176"/><circle cx="114" cy="155" r="2.5" fill="#fff"/><circle cx="80" cy="182" r="2.5" fill="#fff"/>`;
+  } else if (top === 'shirt') {
+    s += `<path d="${scStarPath(100, 170, 13)}" fill="#fff176" stroke="${SC_OL}" stroke-width="1.5" stroke-linejoin="round"/>`;
+  } else if (top === 'raincoat') {
+    s += `<path d="M100 141 L100 228" stroke="${SC_OL}" stroke-width="2"/>` +
+      [162, 184, 206].map(y => `<circle cx="108" cy="${y}" r="3.2" fill="#f08c00" stroke="${SC_OL}" stroke-width="1.5"/>`).join('') +
+      `<path d="M74 196 L90 196 L90 206 L74 206 Z" fill="#fcc419" stroke="${SC_OL}" stroke-width="1.5"/>`;
+  } else if (top === 'coat') {
+    s += [162, 184, 204].map(y => `<path d="M${69 - (y - 140) * 0.06} ${y} Q100 ${y + 5} ${131 + (y - 140) * 0.06} ${y}" fill="none" stroke="#c62828" stroke-width="2"/>`).join('') +
+      `<path d="M100 142 L100 222" stroke="${SC_OL}" stroke-width="2"/>` +
+      `<ellipse cx="100" cy="139" rx="24" ry="7" fill="#fff" ${SC_S}/>`;
+  }
+  if (top === 'pj' || top === 'shirt') s += `<path d="M89 137 Q100 146 111 137" fill="none" stroke="${SC_OL}" stroke-width="2" stroke-linecap="round"/>`;
+  const sleeve = L.long ? SC_ARM : SC_SHORT_SLEEVE;
+  s += scStroke(sleeve.l, L.long ? 15 : 18, L.c) + scStroke(sleeve.r, L.long ? 15 : 18, L.c);
+  if (top === 'coat') s += scStroke('M60 186 L59 192', 15, '#fff') + scStroke('M140 186 L141 192', 15, '#fff');
+  return s;
+}
+
+/** Pants / pajama bottoms / shorts. */
+function scBottomSVG(bottom) {
+  if (bottom === 'shorts') {
+    return `<path d="M71 194 L129 194 L130 226 L103 226 L100 212 L97 226 L70 226 Z" fill="#4dd0e1" ${SC_S}/>` +
+      `<path d="M72 216 L97 216 M103 216 L129 216" stroke="#fff" stroke-width="3"/>`;
+  }
+  const pj = bottom === 'pj';
+  const hem = pj ? 256 : 246;
+  let s = `<path d="M71 194 L129 194 L127 ${hem} L103 ${hem} L100 216 L97 ${hem} L73 ${hem} Z" fill="${pj ? '#b39ddb' : '#3f6ad8'}" ${SC_S}/>`;
+  if (pj) {
+    s += [[84, 212], [117, 224], [86, 240], [114, 246], [92, 226]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2.5" fill="#fff"/>`).join('');
+  } else {
+    s += `<path d="M74 ${hem - 6} L97 ${hem - 6} M103 ${hem - 6} L126 ${hem - 6}" stroke="#7b9bf0" stroke-width="2.5"/>` +
+      `<path d="M71 200 L129 200" stroke="#2c4fae" stroke-width="2"/><circle cx="100" cy="198" r="2.5" fill="#ffd43b"/>`;
+  }
+  return s;
+}
+
+/** Feet: 'bare' | 'sneakers' | 'flipflops' | 'rainboots'. */
+function scFeetSVG(feet) {
+  const bareFoot = cx => `<ellipse cx="${cx}" cy="268" rx="13" ry="7.5" fill="${SC_SKIN}" ${SC_S}/>`;
+  if (feet === 'bare') return bareFoot(85) + bareFoot(115);
+  if (feet === 'flipflops') {
+    return [85, 115].map(cx =>
+      `<ellipse cx="${cx}" cy="274" rx="16" ry="4.5" fill="#ff6b9d" ${SC_S}/>${bareFoot(cx)}` +
+      `<path d="M${cx - 9} 268 L${cx} 262 L${cx + 9} 268" fill="none" stroke="#ff6b9d" stroke-width="4" stroke-linecap="round"/>`).join('');
+  }
+  if (feet === 'rainboots') {
+    return [[75, 84], [101, 116]].map(([x, toe]) =>
+      `<rect x="${x}" y="228" width="24" height="40" rx="6" fill="#ffd43b" ${SC_S}/>` +
+      `<ellipse cx="${toe}" cy="267" rx="15" ry="9" fill="#ffd43b" ${SC_S}/>` +
+      `<rect x="${x + 1.5}" y="229.5" width="21" height="7" rx="3" fill="#f08c00"/>` +
+      `<path d="M${toe - 14} 272 Q${toe} 278 ${toe + 14} 272" fill="none" stroke="#f08c00" stroke-width="3"/>`).join('');
+  }
+  // sneakers
+  return [85, 115].map(cx =>
+    `<ellipse cx="${cx}" cy="265" rx="15" ry="10" fill="#1e88e5" ${SC_S}/>` +
+    `<rect x="${cx - 17}" y="269" width="34" height="8" rx="4" fill="#fff" ${SC_S}/>` +
+    `<path d="M${cx - 6} 259 L${cx + 4} 259 M${cx - 7} 263 L${cx + 5} 263" stroke="#fff" stroke-width="2" stroke-linecap="round"/>`).join('');
+}
+
+/** Hats: 'sunhat' | 'winterhat'. */
+function scHatSVG(hat) {
+  if (hat === 'sunhat') {
+    return `<ellipse cx="100" cy="62" rx="64" ry="13" fill="#f4d27a" ${SC_S}/>` +
+      `<path d="M72 63 Q70 24 100 24 Q130 24 128 63 Z" fill="#f4d27a" ${SC_S}/>` +
+      `<path d="M72 50 Q100 56 128 50 L128.5 60 Q100 66 71.5 60 Z" fill="#ff6b9d" stroke="${SC_OL}" stroke-width="1.5"/>` +
+      `<circle cx="120" cy="56" r="6" fill="#fff59d" stroke="${SC_OL}" stroke-width="1.5"/>`;
+  }
+  if (hat === 'winterhat') {
+    return `<path d="M58 82 Q56 34 100 34 Q144 34 142 82 Z" fill="#42a5f5" ${SC_S}/>` +
+      `<path d="M64 52 Q100 44 136 52 M60 64 Q100 56 140 64" fill="none" stroke="#bbdefb" stroke-width="4"/>` +
+      `<rect x="55" y="72" width="90" height="17" rx="8.5" fill="#e3f2fd" ${SC_S}/>` +
+      `<circle cx="100" cy="30" r="11" fill="#fff" ${SC_S}/>`;
+  }
+  return '';
+}
+
+/**
+ * Draws the cartoon kid (front view, viewBox -10 -30 220 330).
+ * @param {{top: string, bottom: string, socks: boolean, feet: string, backpack?: boolean, hat?: string,
+ *   glasses?: boolean, scarf?: boolean, mittens?: boolean, umbrella?: boolean}} w - Wardrobe
+ * @param {string|null} [fresh] - Wardrobe part that was just put on (gets a pop animation)
+ * @returns {string} SVG markup
+ */
+function scKidSVG(w, fresh = null) {
+  const part = (name, inner) => inner ? `<g class="sc-part${name === fresh ? ' sc-new' : ''}">${inner}</g>` : '';
+  let s = '<svg class="sc-kid-svg" viewBox="-10 -30 220 330" aria-hidden="true">';
+  // Behind the body: raincoat hood, backpack
+  if (w.top === 'raincoat') s += part('top', `<ellipse cx="100" cy="92" rx="50" ry="50" fill="#ffd43b" ${SC_S}/>`);
+  if (w.backpack) {
+    s += part('backpack', `<path d="M86 134 Q100 112 114 134" fill="none" stroke="${SC_OL}" stroke-width="9" stroke-linecap="round"/>` +
+      `<path d="M86 134 Q100 112 114 134" fill="none" stroke="#ff9f1a" stroke-width="4.5" stroke-linecap="round"/>` +
+      `<rect x="60" y="130" width="80" height="76" rx="18" fill="#ff9f1a" ${SC_S}/>`);
+  }
+  // Legs, socks, bottoms, feet
+  s += `<rect x="78" y="200" width="20" height="66" rx="8" fill="${SC_SKIN}" ${SC_S}/>` +
+    `<rect x="102" y="200" width="20" height="66" rx="8" fill="${SC_SKIN}" ${SC_S}/>`;
+  if (w.socks && w.feet !== 'flipflops') {
+    s += part('socks', [77, 101].map(x => `<rect x="${x}" y="236" width="22" height="30" rx="5" fill="#fff" ${SC_S}/>` +
+      `<path d="M${x + 1.5} 244 L${x + 20.5} 244 M${x + 1.5} 251 L${x + 20.5} 251" stroke="#e53935" stroke-width="3.5"/>`).join(''));
+  }
+  s += part('bottom', scBottomSVG(w.bottom));
+  s += part('feet', scFeetSVG(w.feet));
+  // Neck, top (with arms), backpack straps, hands
+  s += `<rect x="92" y="120" width="16" height="22" fill="${SC_SKIN}" ${SC_S}/>`;
+  s += part('top', scTopSVG(w.top));
+  if (w.backpack) s += part('backpack', scStroke('M85 140 L83 198', 7, '#ff9f1a') + scStroke('M115 140 L117 198', 7, '#ff9f1a'));
+  if (w.mittens) {
+    s += part('mittens', [[58, 1], [142, -1]].map(([x, d]) =>
+      `<ellipse cx="${x + 8 * d}" cy="196" rx="4.5" ry="6.5" fill="#43a047" ${SC_S}/>` +
+      `<ellipse cx="${x}" cy="203" rx="11" ry="12.5" fill="#43a047" ${SC_S}/>` +
+      `<rect x="${x - 11}" y="187" width="22" height="7" rx="3.5" fill="#fff" ${SC_S}/>`).join(''));
+  } else {
+    s += `<circle cx="58" cy="200" r="9" fill="${SC_SKIN}" ${SC_S}/><circle cx="142" cy="200" r="9" fill="${SC_SKIN}" ${SC_S}/>`;
+  }
+  // Head
+  s += `<circle cx="61" cy="94" r="9" fill="${SC_SKIN}" ${SC_S}/><circle cx="139" cy="94" r="9" fill="${SC_SKIN}" ${SC_S}/>` +
+    `<circle cx="100" cy="90" r="40" fill="${SC_SKIN}" ${SC_S}/>` +
+    `<path d="M61 98 Q52 48 100 47 Q148 48 139 98 Q138 78 126 70 Q118 80 98 78 Q84 77 78 70 Q63 80 61 98 Z" fill="${SC_HAIR}" ${SC_S}/>` +
+    `<g class="sc-eye"><ellipse cx="86" cy="95" rx="5.5" ry="6.5" fill="#fff" stroke="${SC_OL}" stroke-width="1.5"/><circle cx="87" cy="96" r="3.6" fill="#1e130c"/><circle cx="88.4" cy="94.2" r="1.3" fill="#fff"/></g>` +
+    `<g class="sc-eye"><ellipse cx="114" cy="95" rx="5.5" ry="6.5" fill="#fff" stroke="${SC_OL}" stroke-width="1.5"/><circle cx="115" cy="96" r="3.6" fill="#1e130c"/><circle cx="116.4" cy="94.2" r="1.3" fill="#fff"/></g>` +
+    `<ellipse cx="75" cy="107" rx="6" ry="3.6" fill="#ff8fab" opacity="0.75"/><ellipse cx="125" cy="107" rx="6" ry="3.6" fill="#ff8fab" opacity="0.75"/>` +
+    `<path d="M97 102 Q100 105 103 102" fill="none" stroke="${SC_OL}" stroke-width="1.8" stroke-linecap="round"/>` +
+    `<path d="M90 110 Q100 121 110 110 Q100 113 90 110 Z" fill="#d9480f" stroke="${SC_OL}" stroke-width="1.8" stroke-linejoin="round"/>`;
+  // Scarf, hat, glasses
+  if (w.scarf) {
+    s += part('scarf', `<path d="M76 126 Q100 140 124 126 L126 141 Q100 154 74 141 Z" fill="#e53935" ${SC_S}/>` +
+      `<path d="M107 142 L122 140 L125 184 L110 186 Z" fill="#e53935" ${SC_S}/>` +
+      `<path d="M88 133 L87 146 M112 133 L113 146 M109 164 L123 162" stroke="#fff" stroke-width="3"/>` +
+      `<path d="M112 186 L112 193 M117 185.5 L117.5 192.5 M122 185 L123 192" stroke="#e53935" stroke-width="2.5" stroke-linecap="round"/>`);
+  }
+  if (w.hat) s += part('hat', scHatSVG(w.hat));
+  if (w.glasses) {
+    s += part('glasses', `<path d="M64 92 L74 91 M136 92 L126 91" stroke="#263238" stroke-width="3"/>` +
+      `<rect x="72" y="85" width="25" height="18" rx="7" fill="#263238" ${SC_S}/><rect x="103" y="85" width="25" height="18" rx="7" fill="#263238" ${SC_S}/>` +
+      `<path d="M97 92 Q100 88 103 92" fill="none" stroke="#263238" stroke-width="3"/>` +
+      `<path d="M77 90 L83 90 M108 90 L114 90" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity="0.7"/>`);
+  }
+  if (w.umbrella) {
+    s += part('umbrella', `<path d="M140 28 L142 204" stroke="${SC_OL}" stroke-width="4"/>` +
+      `<path d="M142 204 Q143 216 134 216 Q127 216 127 209" fill="none" stroke="${SC_OL}" stroke-width="4" stroke-linecap="round"/>` +
+      `<path d="M82 30 Q84 -24 140 -25 Q196 -24 198 30 Q183 21 169 30 Q155 21 140 30 Q125 21 111 30 Q97 21 82 30 Z" fill="#e53935" ${SC_S}/>` +
+      `<path d="M140 -25 Q120 0 111 30 M140 -25 L140 30 M140 -25 Q160 0 169 30" fill="none" stroke="${SC_OL}" stroke-width="1.8"/>` +
+      `<path d="M140 -25 L140 -32" stroke="${SC_OL}" stroke-width="3" stroke-linecap="round"/>` +
+      `<circle cx="142" cy="200" r="9" fill="${SC_SKIN}" ${SC_S}/>`);
+  }
+  return s + '</svg>';
+}
+
+/** Applies items (ids from SC_ITEMS) to a copy of a wardrobe. */
+function scWear(base, ids) {
+  const w = { ...base };
+  for (const id of ids) {
+    switch (id) {
+      case 'shirt': case 'raincoat': case 'coat': w.top = id; break;
+      case 'pants': w.bottom = 'jeans'; break;
+      case 'shorts': w.bottom = 'shorts'; break;
+      case 'socks': w.socks = true; break;
+      case 'shoes': w.feet = 'sneakers'; break;
+      case 'flipflops': w.feet = 'flipflops'; break;
+      case 'rainboots': w.feet = 'rainboots'; break;
+      case 'sunhat': case 'winterhat': w.hat = id; break;
+      case 'sunglasses': w.glasses = true; break;
+      case 'backpack': case 'scarf': case 'mittens': case 'umbrella': w[id] = true; break;
+    }
+  }
+  return w;
+}
+
+/** The picture for an item: its emoji, or an SVG cut from the kid drawing. */
+function scItemVisual(id) {
+  const it = SC_ITEMS[id];
+  if (it.emoji) return it.emoji;
+  const crop = { raincoat: ['50 118 100 116', scTopSVG('raincoat', true)],
+                 rainboots: ['62 220 76 64', scFeetSVG('rainboots')],
+                 winterhat: ['46 12 108 84', scHatSVG('winterhat')] }[id];
+  return `<svg class="sc-icon" viewBox="${crop[0]}" aria-hidden="true">${crop[1]}</svg>`;
+}
+
+/** Item name in the current language. */
+function scItemName(id) { return lang === 'pt' ? SC_ITEMS[id].pt : SC_ITEMS[id].en; }
+
+/** Builds the choice buttons (keys 1-N). Each option: {visual, en, pt}. */
+function scRenderChoices(options) {
+  activeKeyMap = {};
+  choicesEl.className = 'choices sc-choices';
+  choicesEl.style.setProperty('--sc-cols', options.length);
+  choicesEl.innerHTML = '';
+  options.forEach((opt, i) => {
+    const keyNum = String(i + 1);
+    const btn = document.createElement('button');
+    btn.className = 'choice-btn sc-choice';
+    btn.dataset.key = keyNum;
+    btn.innerHTML = `<span class="choice-visual">${opt.visual}</span>${bilingualLabel(scCap(opt.en), scCap(opt.pt))}` +
+      `<span class="choice-keycap">${keycapHTML(keyNum)}</span>`;
+    btn.addEventListener('click', () => scPick(i));
+    choicesEl.appendChild(btn);
+    activeKeyMap[keyNum] = i;
+  });
+  setKeyHint(t('scHint').replace('%d', options.length));
+}
+
+/** A random encouragement word to lead the "yay" line. */
+function scCheer() {
+  const enc = t('encouragements');
+  return enc[Math.floor(Math.random() * enc.length)];
+}
+
+/** Speaks the current question again (Space). */
+function scSayPrompt() {
+  if (schoolState) Audio_.speak(schoolState.prompt);
+}
+
+/** Stops any pending School Day timers (called by goHome). */
+function scEndSession() {
+  if (schoolState && schoolState.revertTimer) clearTimeout(schoolState.revertTimer);
+  schoolState = null;
+  if (choicesEl.classList.contains('sc-choices')) choicesEl.className = 'choices';
+}
+
+/** Dispatches to the current level's round. */
+function schoolRound() {
+  scEndSession();
+  const rounds = [scDressRound, scRoutineRound, scPackRound, scWeatherRound];
+  (rounds[getLevel('school')] || scDressRound)();
+  setTimeout(() => { if (schoolState) Audio_.speak(schoolState.say); }, 300);
+}
+
+/**
+ * Handles a choice (key or tap). Correct → scene update, star, next round.
+ * Wrong → the level's own friendly explanation.
+ * @param {number} i - Choice index
+ */
+function scPick(i) {
+  const st = schoolState;
+  if (!st || inputLocked || st.answered) return;
+  const btn = choicesEl.querySelectorAll('.choice-btn')[i];
+  if (!btn) return;
+
+  if (i === st.correctIdx) {
+    st.answered = true;
+    inputLocked = true;
+    if (st.revertTimer) clearTimeout(st.revertTimer);
+    btn.classList.add('correct');
+    Audio_.correct();
+    showCelebration();
+    st.onCorrect();
+    const last = stars >= MAX_STARS - 1;
+    setTimeout(() => { if (schoolState === st) Audio_.speak(st.yay); }, 400);
+    if (last) {
+      // Let the "ready for school" line finish before the grand finale talks over it
+      setTimeout(() => { if (schoolState === st && currentGame === 'school') earnStar(); }, 1800);
+      return;
+    }
+    earnStar();
+    setTimeout(() => {
+      if (schoolState !== st) return;
+      Audio_.celebration();
+      setTimeout(() => {
+        if (schoolState !== st || currentGame !== 'school') return;
+        inputLocked = false;
+        nextRound();
+      }, 1500);
+    }, 700);
+  } else {
+    btn.classList.add('wrong');
+    Audio_.wrong();
+    resetStreak();
+    const line = st.onWrong(i);
+    setTimeout(() => { if (schoolState === st) Audio_.speak(line); }, 300);
+    btn.style.pointerEvents = 'none';
+    setTimeout(() => {
+      btn.classList.remove('wrong');
+      btn.style.pointerEvents = '';
+    }, 800);
+  }
+}
+
+// ── Level 1: Get Dressed ──
+
+function scDressRound() {
+  const step = Math.min(stars, SC_DRESS_STEPS.length - 1);
+  const targetId = SC_DRESS_STEPS[step];
+  const target = SC_ITEMS[targetId];
+  const worn = SC_DRESS_STEPS.slice(0, step);
+  const n = stars >= 3 ? 4 : 3;
+  const pool = [...SC_DRESS_STEPS.filter(id => id !== targetId), ...SC_DRESS_EXTRAS];
+  const ids = shuffle([targetId, ...shuffle(pool).slice(0, n - 1)]);
+  const wardrobe = scWear(SC_PAJAMAS, worn);
+
+  extraArea.innerHTML = `<div class="sc-scene sc-bedroom">
+      <div class="sc-window"><div class="sc-win-sun"></div><div class="sc-win-bar"></div></div>
+      <div class="sc-floor"></div><div class="sc-rug"></div>
+      <div class="sc-bed">🛏️</div><div class="sc-teddy">🧸</div>
+      <div class="sc-kid" id="sc-kid">${scKidSVG(wardrobe)}</div>
+    </div>`;
+  promptEmoji.textContent = '';
+  const name = lang === 'pt' ? target.pa : target.en;
+  promptText.innerHTML = t('scPutOn').replace('%s', `<strong>${name}</strong>`);
+  const prompt = t('scPutOn').replace('%s', name);
+
+  const isLast = step === SC_DRESS_STEPS.length - 1;
+  schoolState = {
+    level: 0, answered: false, correctIdx: ids.indexOf(targetId),
+    prompt, say: (stars === 0 ? t('scDressIntro') + ' ' : '') + prompt,
+    yay: isLast ? t('scReady') : scCheer() + ' ' + t('scOn').replace('%s', scCap(scItemName(targetId))),
+    desc: { label: prompt, emoji: '🧒' },
+    onCorrect: () => {
+      const kid = document.getElementById('sc-kid');
+      if (kid) kid.innerHTML = scKidSVG(scWear(wardrobe, [targetId]), target.part);
+    },
+    onWrong: (i) => {
+      const id = ids[i], it = SC_ITEMS[id];
+      const find = t('scFind').replace('%s', lang === 'pt' ? target.pa : target.en);
+      if (worn.includes(id)) {
+        if (lang === 'pt') return t('scAlready').replace('%s', it.pa) + ' ' + find;
+        return t(it.pl ? 'scAlreadyPl' : 'scAlready').replace('%s', it.en) + ' ' + find;
+      }
+      if (lang === 'pt') return t('scOops').replace('%s', it.pa) + ' ' + find;
+      return t(it.pl ? 'scOopsPl' : 'scOops').replace('%s', it.en) + ' ' + find;
+    },
+  };
+  scRenderChoices(ids.map(id => ({ visual: scItemVisual(id), en: SC_ITEMS[id].en, pt: SC_ITEMS[id].pt })));
+}
+
+// ── Level 2: Morning Steps ──
+
+/** One routine card for the timeline. */
+function scStepCard(step, cls) {
+  const label = lang === 'pt' ? step.pt : step.en;
+  return `<div class="sc-step ${cls}"><span class="sc-step-emoji">${step.emoji}</span><span class="sc-step-label">${label}</span></div>`;
+}
+
+function scRoutineRound() {
+  const a = 1 + Math.floor(Math.random() * (SC_ROUTINE.length - 1));
+  const showPrev = stars >= 3 ? 1 : 2;
+  const prev = [];
+  for (let k = Math.max(0, a - showPrev); k < a; k++) prev.push(k);
+  const n = stars >= 3 ? 4 : 3;
+  const far = SC_ROUTINE.map((_, i) => i).filter(i => Math.abs(i - a) >= 3);
+  const ids = shuffle([a, ...shuffle(far).slice(0, n - 1)]);
+
+  let cards = '';
+  prev.forEach(k => { cards += scStepCard(SC_ROUTINE[k], 'sc-done') + '<span class="sc-arrow">➜</span>'; });
+  cards += `<div class="sc-step sc-q" id="sc-q"><span class="sc-step-emoji">❓</span><span class="sc-step-label">&nbsp;</span></div>`;
+  extraArea.innerHTML = `<div class="sc-scene sc-morning"><div class="sc-sunrise"></div>
+      <div class="sc-hill"></div><div class="sc-steps">${cards}</div></div>`;
+
+  promptEmoji.textContent = '';
+  promptText.textContent = t('whatNext');
+  const did = prev.map(k => lang === 'pt' ? SC_ROUTINE[k].ptDid : SC_ROUTINE[k].did).join(' ');
+  const answer = SC_ROUTINE[a];
+  const last = SC_ROUTINE[a - 1];
+
+  schoolState = {
+    level: 1, answered: false, correctIdx: ids.indexOf(a),
+    prompt: did + ' ' + t('whatNext'),
+    say: (stars === 0 ? t('scMorningIntro') + ' ' : '') + did + ' ' + t('whatNext'),
+    yay: scCheer() + ' ' + (lang === 'pt' ? answer.ptNow : answer.now),
+    desc: { label: (lang === 'pt' ? last.pt : last.en) + ' → ?', emoji: last.emoji },
+    onCorrect: () => {
+      const q = document.getElementById('sc-q');
+      if (q) q.outerHTML = scStepCard(answer, 'sc-reveal');
+    },
+    onWrong: (i) => t(ids[i] < a ? 'scAlreadyDid' : 'scLater') + ' ' + t('whatNext'),
+  };
+  scRenderChoices(ids.map(k => ({ visual: SC_ROUTINE[k].emoji, en: SC_ROUTINE[k].en, pt: SC_ROUTINE[k].pt })));
+}
+
+// ── Level 3: Pack Your Bag ──
+
+/** The open backpack with its packed things peeking out of the top. */
+function scBagHTML() {
+  const items = scPacked.map((e, i) => {
+    const x = 50 + (i - (scPacked.length - 1) / 2) * 15;
+    const rot = ((i * 37) % 30) - 15;
+    return `<span class="sc-bag-item" style="left:${x}%; --rot:${rot}deg">${e}</span>`;
+  }).join('');
+  return `<div class="sc-bag" id="sc-bag">
+      <svg class="sc-bag-back" viewBox="0 0 200 220" aria-hidden="true">
+        <path d="M70 34 Q100 0 130 34" fill="none" stroke="${SC_OL}" stroke-width="12" stroke-linecap="round"/>
+        <path d="M70 34 Q100 0 130 34" fill="none" stroke="#e8590c" stroke-width="6" stroke-linecap="round"/>
+        <path d="M30 70 Q30 30 100 30 Q170 30 170 70 L170 90 L30 90 Z" fill="#c2410c" ${SC_S}/>
+      </svg>
+      <div class="sc-bag-items" id="sc-bag-items">${items}</div>
+      <svg class="sc-bag-front" viewBox="0 0 200 220" aria-hidden="true">
+        <path d="M24 82 Q100 66 176 82 L182 196 Q182 214 162 214 L38 214 Q18 214 18 196 Z" fill="#ff922b" ${SC_S}/>
+        <path d="M26 84 Q100 70 174 84" fill="none" stroke="#ffd8a8" stroke-width="5" stroke-linecap="round"/>
+        <rect x="52" y="130" width="96" height="62" rx="16" fill="#fd7e14" ${SC_S}/>
+        <path d="M58 146 L142 146" stroke="${SC_OL}" stroke-width="2.5" stroke-dasharray="5 4"/>
+        <circle cx="132" cy="146" r="5" fill="#ffd43b" stroke="${SC_OL}" stroke-width="2"/>
+        <path d="${scStarPath(100, 172, 12)}" fill="#fff176" stroke="${SC_OL}" stroke-width="1.5" stroke-linejoin="round"/>
+      </svg>
+    </div>`;
+}
+
+/** Shows a short-lived emoji effect over the bag (class decides the motion). */
+function scBagFx(emoji, cls) {
+  const bag = document.getElementById('sc-bag');
+  if (!bag) return;
+  const fx = document.createElement('span');
+  fx.className = 'sc-bag-fx ' + cls;
+  fx.textContent = emoji;
+  bag.appendChild(fx);
+  setTimeout(() => fx.remove(), 1600);
+}
+
+function scPackRound() {
+  if (scPacked.length > stars) scPacked.length = stars;
+  const n = stars >= 3 ? 4 : 3;
+  const flip = stars >= 3 && Math.random() < 0.5;
+  const school = shuffle(SC_SCHOOL_THINGS);
+  const home = shuffle(SC_HOME_THINGS);
+  const answer = flip ? home[0] : school[0];
+  const opts = shuffle([answer, ...(flip ? school : home).slice(0, n - 1)]);
+
+  extraArea.innerHTML = `<div class="sc-scene sc-hall"><div class="sc-hooks"></div><div class="sc-floor"></div>${scBagHTML()}</div>`;
+  promptEmoji.textContent = '';
+  const q = t(flip ? 'scHomeQ' : 'scPackQ');
+  promptText.textContent = q;
+
+  schoolState = {
+    level: 2, answered: false, correctIdx: opts.indexOf(answer),
+    prompt: q,
+    say: (stars === 0 ? t('scPackIntro') + ' ' : '') + q,
+    yay: flip ? t('scStaysHome').replace('%s', lang === 'pt' ? answer.pa : 'The ' + answer.en)
+              : t('scInBag').replace('%s', scCap(lang === 'pt' ? answer.pt : answer.en)),
+    desc: { label: q + ' ' + answer.emoji, emoji: '🎒' },
+    onCorrect: () => {
+      if (flip) { scBagFx(answer.emoji + '🏠', 'sc-fx-home'); return; }
+      scPacked.push(answer.emoji);
+      const box = document.getElementById('sc-bag-items');
+      if (box) {
+        const tmp = document.createElement('div');
+        tmp.innerHTML = scBagHTML();
+        box.innerHTML = tmp.querySelector('#sc-bag-items').innerHTML;
+        const added = box.lastElementChild;
+        if (added) added.classList.add('sc-drop-in');
+      }
+    },
+    onWrong: (i) => {
+      const it = opts[i];
+      if (flip) return t('scGoesToSchool');
+      scBagFx(it.emoji, 'sc-fx-bonk');
+      return t('scWontFit').replace('%s', lang === 'pt' ? it.pa : it.a);
+    },
+  };
+  scRenderChoices(opts.map(o => ({ visual: o.emoji, en: o.en, pt: o.pt })));
+}
+
+// ── Level 4: Weather Ready ──
+
+/** Falling rain / snow / sun rays for the outdoor scene (index-based, no randomness). */
+function scWeatherFX(id) {
+  let s = '';
+  if (id === 'sunny') {
+    s += '<div class="sc-sun"></div><div class="sc-cloud" style="top:14%; left:8%"></div><div class="sc-cloud sc-cloud-b" style="top:26%; left:58%"></div>';
+  } else if (id === 'rainy') {
+    s += '<div class="sc-cloud sc-cloud-dark" style="top:6%; left:10%"></div><div class="sc-cloud sc-cloud-dark sc-cloud-b" style="top:4%; left:60%"></div>';
+    for (let i = 0; i < 28; i++) {
+      s += `<span class="sc-drop" style="left:${(i * 37) % 100}%; animation-delay:${((i * 0.173) % 1).toFixed(2)}s; animation-duration:${(0.7 + (i % 4) * 0.08).toFixed(2)}s"></span>`;
+    }
+    s += '<div class="sc-puddle" style="left:12%"></div><div class="sc-puddle" style="left:70%"></div>';
+  } else {
+    for (let i = 0; i < 26; i++) {
+      s += `<span class="sc-flake" style="left:${(i * 41) % 100}%; animation-delay:${((i * 0.61) % 4).toFixed(2)}s; animation-duration:${(3.5 + (i % 5) * 0.5).toFixed(2)}s; font-size:${0.8 + (i % 3) * 0.35}rem">❄</span>`;
+    }
+    s += '<div class="sc-snowman">⛄</div>';
+  }
+  return s;
+}
+
+function scWeatherRound() {
+  const w = SC_WEATHER[Math.floor(Math.random() * SC_WEATHER.length)];
+  const n = stars >= 3 ? 4 : 3;
+  const ans = w.items[Math.floor(Math.random() * w.items.length)];
+  const ids = shuffle([ans, ...shuffle(w.wrong).slice(0, n - 1)]);
+
+  extraArea.innerHTML = `<div class="sc-scene sc-out sc-${w.id}">${scWeatherFX(w.id)}<div class="sc-ground"></div>
+      <div class="sc-kid" id="sc-kid">${scKidSVG(SC_DRESSED)}</div>
+      <div class="sc-react" id="sc-react"></div></div>`;
+  promptEmoji.textContent = '';
+  const say = lang === 'pt' ? w.pt : w.en;
+  promptText.innerHTML = `${w.emoji} ${say} <strong>${t('scNeed')}</strong>`;
+  const prompt = say + ' ' + t('scNeed');
+
+  const st = schoolState = {
+    level: 3, answered: false, correctIdx: ids.indexOf(ans),
+    prompt,
+    say: (stars === 0 ? t('scWeatherIntro') + ' ' : '') + prompt,
+    yay: scCap(scItemName(ans)) + '! ' + (lang === 'pt' ? w.ptGood : w.good),
+    desc: { label: prompt, emoji: w.emoji },
+    onCorrect: () => {
+      const kid = document.getElementById('sc-kid');
+      const react = document.getElementById('sc-react');
+      if (react) react.className = 'sc-react';
+      if (kid) {
+        kid.classList.remove('sc-shiver');
+        kid.innerHTML = scKidSVG(scWear(SC_DRESSED, [ans]), SC_ITEMS[ans].part);
+      }
+    },
+    onWrong: (i) => {
+      // Try the wrong thing on for a moment — shorts in the snow! — then take it off
+      const id = ids[i];
+      const kid = document.getElementById('sc-kid');
+      const react = document.getElementById('sc-react');
+      if (kid) {
+        kid.innerHTML = scKidSVG(scWear(SC_DRESSED, [id]), SC_ITEMS[id].part);
+        kid.classList.remove('sc-shiver');
+        void kid.offsetWidth;
+        kid.classList.add('sc-shiver');
+      }
+      if (react) {
+        react.textContent = w.react;
+        react.className = 'sc-react';
+        void react.offsetWidth;
+        react.className = 'sc-react sc-show';
+      }
+      if (st.revertTimer) clearTimeout(st.revertTimer);
+      st.revertTimer = setTimeout(() => {
+        if (schoolState !== st || st.answered) return;
+        if (kid) { kid.classList.remove('sc-shiver'); kid.innerHTML = scKidSVG(SC_DRESSED); }
+        if (react) react.className = 'sc-react';
+      }, 1800);
+      return lang === 'pt' ? w.ptBad : w.bad;
+    },
+  };
+  scRenderChoices(ids.map(id => ({ visual: scItemVisual(id), en: SC_ITEMS[id].en, pt: SC_ITEMS[id].pt })));
 }
