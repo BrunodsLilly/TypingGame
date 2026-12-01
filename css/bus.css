@@ -1,1 +1,250 @@
-/* placeholder */
+/* ===== Wheels on the Bus ===== */
+.bus-say::before { content: '🔊'; }
+
+.bus-field {
+    position: relative;
+    width: min(960px, calc(100vw - 40px));
+    height: clamp(280px, calc(100dvh - 215px), 640px);
+    border-radius: 24px;
+    overflow: hidden;
+    border: 4px solid #f39c12;
+    box-shadow: 0 8px 30px rgba(0,0,0,0.4);
+    touch-action: none;
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    container-type: size;
+}
+.bus-sky {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, #74cdfb 0%, #b6e6ff 50%, #e3f6ff 70%);
+}
+.bus-sun {
+    position: absolute;
+    top: 7%;
+    right: 7%;
+    width: clamp(40px, 8vw, 74px);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: radial-gradient(circle at 40% 40%, #fff59d, #ffd54f 60%, #ffb300);
+    box-shadow: 0 0 0 10px rgba(255,235,59,0.22), 0 0 40px 16px rgba(255,213,79,0.45);
+}
+.bus-ground {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 42%;
+    background: #8bd16b;
+}
+
+/* Scrolling scenery strips (moved with transform in busTick) */
+.bus-layer {
+    position: absolute;
+    left: 0;
+    width: 300%;
+    background-repeat: repeat-x;
+    background-size: auto 100%;
+    background-position: 0 0;
+    will-change: transform;
+    pointer-events: none;
+}
+.bus-l-clouds { top: 3%; height: 24%; opacity: 0.95; }
+.bus-l-hills { bottom: 38%; height: 30%; }
+.bus-l-near { bottom: 27%; height: 30%; }
+.bus-l-road { bottom: 6%; height: 22%; }
+.bus-l-front { bottom: 0; height: 7%; z-index: 12; }
+
+/* The bus: sized to the field (container units), wheels on the near lane */
+.bus-bus {
+    position: absolute;
+    left: 47%;
+    bottom: 8.5%;
+    width: 72%;
+    width: min(80cqw, 112cqh);
+    transform: translateX(-50%);
+    z-index: 10;
+}
+.bus-svg { display: block; width: 100%; height: auto; overflow: visible; }
+.bus-bus.boing { animation: busBoing 0.35s ease-out; }
+@keyframes busBoing {
+    0%, 100% { transform: translateX(-50%) translateY(0); }
+    40% { transform: translateX(-50%) translateY(-4%) scale(1.02, 0.98); }
+}
+.bus-key {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    z-index: 2;
+}
+.bus-key .keycap {
+    min-width: 26px;
+    height: 26px;
+    padding: 0 6px;
+    font-size: 0.8rem;
+    border-bottom-width: 3px;
+    opacity: 0.92;
+}
+
+/* Gentle suspension bounce of the body; faster on "round and round" */
+.bus-bob { animation: busBob 0.45s ease-in-out infinite alternate; }
+.bus-field.stopped .bus-bob { animation-duration: 1.6s; }
+.bus-field.act-wheels .bus-bob { animation: busBobBig 0.18s ease-in-out infinite alternate; }
+@keyframes busBob { from { transform: translateY(0); } to { transform: translateY(-2.5px); } }
+@keyframes busBobBig { from { transform: translateY(1px); } to { transform: translateY(-5px); } }
+
+/* Exhaust puffs and speed lines */
+.bus-puff {
+    fill: #eef1f4;
+    stroke: #b7c2cc;
+    stroke-width: 1.5;
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: busPuff 1.2s ease-out infinite;
+}
+.bus-field.act-wheels .bus-puff { animation-duration: 0.5s; }
+.bus-field.stopped .bus-puff { animation-duration: 2.4s; }
+@keyframes busPuff {
+    0% { transform: translate(0, 0) scale(0.4); opacity: 0.9; }
+    100% { transform: translate(-46px, -18px) scale(1.8); opacity: 0; }
+}
+.bus-speed { opacity: 0; transition: opacity 0.3s; }
+.bus-field.act-wheels .bus-speed { opacity: 0.9; animation: busSpeed 0.25s linear infinite; }
+@keyframes busSpeed { from { transform: translateX(0); } to { transform: translateX(-14px); } }
+
+/* Generic little "boing" for pokes and idle invitations */
+.bus-part { cursor: pointer; }
+.bus-part.boing { transform-box: fill-box; transform-origin: 50% 100%; animation: busPartBoing 0.4s ease-out; }
+@keyframes busPartBoing {
+    0%, 100% { transform: translateY(0) scale(1); }
+    35% { transform: translateY(-5px) scale(1.05, 0.96); }
+    70% { transform: translateY(1px) scale(0.98, 1.02); }
+}
+
+/* Wipers: sweep back and forth while the rain cloud drizzles */
+.bus-wiper { transform-origin: 364px 124px; transition: transform 0.3s; }
+.bus-field.act-wipers .bus-wiper { animation: busWipe 0.55s ease-in-out infinite alternate; }
+@keyframes busWipe { from { transform: rotate(4deg); } to { transform: rotate(-74deg); } }
+.bus-rain { opacity: 0; transition: opacity 0.4s; pointer-events: none; }
+.bus-field.act-wipers .bus-rain { opacity: 1; }
+.bus-drop { animation: busDrop 0.7s linear infinite; }
+@keyframes busDrop {
+    0% { transform: translateY(0); opacity: 0; }
+    20% { opacity: 1; }
+    100% { transform: translateY(76px); opacity: 0.2; }
+}
+
+/* Horn: the bulb squeezes and sound waves pop out */
+.bus-bulb { transform-box: fill-box; transform-origin: center; }
+.bus-horn-body { transform-box: fill-box; transform-origin: 30% 60%; }
+.bus-waves { opacity: 0; }
+.bus-horn.honk .bus-bulb { animation: busSqueeze 0.28s ease-out; }
+.bus-horn.honk .bus-horn-body { animation: busHornKick 0.28s ease-out; }
+.bus-horn.honk .bus-waves { animation: busWaves 0.4s ease-out; }
+@keyframes busSqueeze { 0%, 100% { transform: scale(1); } 40% { transform: scale(0.55, 1.2); } }
+@keyframes busHornKick { 0%, 100% { transform: scale(1); } 40% { transform: scale(1.12); } }
+@keyframes busWaves {
+    0% { opacity: 1; transform: translateX(-6px); }
+    100% { opacity: 0; transform: translateX(8px); }
+}
+
+/* Doors: the two glass panels fold open */
+.bus-door-l, .bus-door-r { transition: transform 0.28s ease-in-out; }
+.bus-door-l { transform-origin: 302px 128px; }
+.bus-door-r { transform-origin: 348px 128px; }
+.bus-door.open .bus-door-l, .bus-door.open .bus-door-r { transform: scaleX(0.16); }
+
+/* Lights: blink while singing, and flash on each beat */
+.bus-glow { opacity: 0; }
+.bus-beam { opacity: 0; transition: opacity 0.2s; pointer-events: none; }
+.bus-field.act-lights .bus-glow { animation: busBlink 0.5s steps(1) infinite; }
+.bus-field.act-lights .bus-glow.amber { animation-delay: -0.25s; }
+.bus-field.act-lights .bus-beam { animation: busBlink 0.5s steps(1) infinite; }
+.bus-lights.flash .bus-glow { animation: busFlash 0.3s ease-out; }
+@keyframes busBlink { 0% { opacity: 0.95; } 50% { opacity: 0; } }
+@keyframes busFlash { 0% { opacity: 1; } 100% { opacity: 0; } }
+
+/* Passengers: hop in the window and show a speech bubble while singing */
+.bus-pax { overflow: hidden; }
+.bus-win.singing .bus-pax-in { animation: busPaxHop 0.32s ease-in-out infinite alternate; }
+@keyframes busPaxHop { from { transform: translateY(3px); } to { transform: translateY(-5px); } }
+.bus-cry { display: none; }
+.bus-win.singing .bus-cry { display: inline; }
+.bus-win.singing .bus-calm { display: none; }
+.bus-tear { animation: busTear 0.7s ease-in infinite; }
+.bus-tear.t2 { animation-delay: -0.35s; }
+@keyframes busTear {
+    0% { transform: translateY(0); opacity: 1; }
+    100% { transform: translateY(14px); opacity: 0; }
+}
+.bus-bubble {
+    opacity: 0;
+    transform: scale(0.3);
+    transition: opacity 0.2s, transform 0.25s cubic-bezier(0.3, 1.6, 0.5, 1);
+    pointer-events: none;
+}
+.bus-bubble.show { opacity: 1; transform: scale(1); }
+.bus-bubble.pulse { animation: busBubblePulse 0.3s ease-out; }
+@keyframes busBubblePulse { 0%, 100% { transform: scale(1); } 40% { transform: scale(1.18); } }
+.bus-bubble-text {
+    font: 900 20px 'Segoe UI', system-ui, sans-serif;
+    fill: #e8590c;
+}
+
+/* Lyric card (karaoke) */
+.bus-lyric {
+    position: absolute;
+    top: 3%;
+    left: 50%;
+    transform: translate(-50%, -10px) scale(0.95);
+    z-index: 20;
+    max-width: 92%;
+    width: max-content;
+    padding: 0.3em 0.9em 0.4em;
+    background: rgba(255,255,255,0.94);
+    border: 4px solid #f39c12;
+    border-radius: 22px;
+    box-shadow: 0 6px 16px rgba(0,0,0,0.22);
+    color: #4a2c1d;
+    font-weight: 900;
+    font-size: clamp(1rem, 3.4cqw, 1.9rem);
+    line-height: 1.25;
+    text-align: center;
+    opacity: 0;
+    transition: opacity 0.25s, transform 0.25s;
+    pointer-events: none;
+}
+.bus-lyric.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+.bus-ly-line { font-size: 0.78em; color: #6b4a33; }
+.bus-ly-sing { font-size: 1.05em; color: #b06a00; margin-top: 2px; }
+.bus-w { display: inline-block; transition: color 0.15s, transform 0.15s; }
+.bus-ly-sing .bus-w.on { color: #e8590c; transform: translateY(-4px) scale(1.1); }
+.bus-ly-line .bus-w.on, .bus-ly-line .bus-w.done { color: #4a2c1d; }
+.bus-ly-line .bus-w { color: #a58c7a; }
+.bus-ly-sing .bus-w.done { color: #e67e22; }
+
+/* Floating stars and sparkles */
+.bus-fx {
+    position: absolute;
+    z-index: 30;
+    pointer-events: none;
+    transform: translate(-50%, -50%);
+}
+.bus-spark { font-size: clamp(1.6rem, 4cqw, 2.4rem); animation: busSpark 0.9s ease-out forwards; }
+.bus-star { font-size: clamp(2.4rem, 7cqw, 4rem); animation: busStarUp 1.3s ease-out forwards; }
+@keyframes busSpark {
+    0% { opacity: 0; transform: translate(-50%, -50%) scale(0.3) rotate(-20deg); }
+    30% { opacity: 1; transform: translate(-50%, -70%) scale(1.2) rotate(10deg); }
+    100% { opacity: 0; transform: translate(-50%, -160%) scale(0.9) rotate(0); }
+}
+@keyframes busStarUp {
+    0% { opacity: 0; transform: translate(-50%, -50%) scale(0.3); }
+    25% { opacity: 1; transform: translate(-50%, -90%) scale(1.3) rotate(-15deg); }
+    100% { opacity: 0; transform: translate(-50%, -320%) scale(1) rotate(20deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .bus-bob, .bus-puff, .bus-drop, .bus-tear { animation: none; }
+}
