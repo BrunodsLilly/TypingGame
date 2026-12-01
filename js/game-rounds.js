@@ -5698,3 +5698,890 @@ function pzComplete() {
     earnStar();
   }, 2800);
 }
+
+// ============================================
+// WHERE IS IT? — body parts, clothes and things in the room
+// ============================================
+//
+// A big cartoon picture (a face, a whole kid, a dressed-up kid, or a cozy
+// bedroom) with four numbered callouts. "Where is the nose?" — the child
+// touches the nose itself (or its callout), or presses its number. Touching
+// something else names it ("That's the ear! Where is the nose?"), so every
+// tap teaches a word. A right answer gets a little action to do for real:
+// "Touch your nose!", "Clap your hands!" — or a fact about the thing:
+// "We sleep in the bed." Level 5 swaps the picture for riddles: "What do we
+// see with?" with four picture choices.
+//
+// Every picture is generated inside whereisRound() from Math.random (skin
+// tone, hair, outfit, colors, which four things get numbers), so mistake
+// replay rebuilds the identical round.
+
+/** Cartoon outline color for every Where Is It? drawing. */
+const WI_OL = '#3d2b1f';
+
+/** Standard outline attributes. */
+const WI_S = `stroke="${WI_OL}" stroke-width="3" stroke-linejoin="round"`;
+
+const WI_SKINS = ['#ffdcc4', '#f6c9a3', '#e2a878', '#c68642', '#8d5524'];
+const WI_HAIRS = ['#2b1a10', '#5a3825', '#a0522d', '#e2b659', '#141414', '#c8612b'];
+const WI_HAIR_STYLES = ['short', 'curly', 'pigtails'];
+const WI_PALETTE = ['#e74c3c', '#3498db', '#f1c40f', '#2ecc71', '#e67e22', '#9b59b6', '#ff6b9d', '#1abc9c'];
+
+/** Vertical offset of the whole kid inside its 460×440 picture (room for a hat). */
+const WI_KID_DY = 16;
+
+/**
+ * Things to find. `pl`/`ptPl` mark plural nouns (EN and PT can differ:
+ * "pants" vs "a calça"), `g` is the Portuguese gender. `say`/`ptSay` is
+ * spoken after a right answer. `a` is the anchor point on the drawing (the
+ * callout line ends there) and `b` the callout badge position, both in the
+ * picture's own coordinates. `easy` items are used before 3 stars.
+ */
+const WI_FACE_PARTS = [
+  { id: 'hair', en: 'hair', pt: 'cabelo', g: 'm', say: 'Pat your hair!', ptSay: 'Faça carinho no seu cabelo!', a: [160, 68], b: [42, 45], easy: true },
+  { id: 'eyes', en: 'eyes', pt: 'olhos', g: 'm', pl: true, ptPl: true, say: 'Blink your eyes! Blink blink!', ptSay: 'Pisque os olhos! Pisca pisca!', a: [162, 152], b: [42, 118], easy: true },
+  { id: 'ears', en: 'ears', pt: 'orelhas', g: 'f', pl: true, ptPl: true, say: 'Touch your ears!', ptSay: 'Toque nas suas orelhas!', a: [294, 170], b: [358, 148], easy: true },
+  { id: 'nose', en: 'nose', pt: 'nariz', g: 'm', say: 'Touch your nose! Beep!', ptSay: 'Toque no seu nariz! Bip!', a: [200, 190], b: [358, 198], easy: true },
+  { id: 'mouth', en: 'mouth', pt: 'boca', g: 'f', say: 'Open your mouth wide! Ahhh!', ptSay: 'Abra bem a boca! Ahhh!', a: [222, 220], b: [358, 242], easy: true },
+  { id: 'eyebrows', en: 'eyebrows', pt: 'sobrancelhas', g: 'f', pl: true, ptPl: true, say: 'Wiggle your eyebrows!', ptSay: 'Mexa as sobrancelhas!', a: [240, 114], b: [358, 88] },
+  { id: 'cheeks', en: 'cheeks', pt: 'bochechas', g: 'f', pl: true, ptPl: true, say: 'Puff up your cheeks!', ptSay: 'Encha as bochechas!', a: [140, 200], b: [42, 190] },
+  { id: 'chin', en: 'chin', pt: 'queixo', g: 'm', say: 'Touch your chin!', ptSay: 'Toque no seu queixo!', a: [200, 249], b: [42, 252] },
+  { id: 'neck', en: 'neck', pt: 'pescoço', g: 'm', say: 'Touch your neck!', ptSay: 'Toque no seu pescoço!', a: [214, 268], b: [358, 284] },
+];
+
+const WI_BODY_PARTS = [
+  { id: 'head', en: 'head', pt: 'cabeça', g: 'f', say: 'Shake your head!', ptSay: 'Balance a cabeça!', a: [200, 36], b: [40, 45], easy: true },
+  { id: 'arms', en: 'arms', pt: 'braços', g: 'm', pl: true, ptPl: true, say: 'Flap your arms like a bird!', ptSay: 'Bata os braços como um passarinho!', a: [310, 236], b: [420, 215], easy: true },
+  { id: 'hands', en: 'hands', pt: 'mãos', g: 'f', pl: true, ptPl: true, say: 'Clap your hands!', ptSay: 'Bata palmas!', a: [324, 270], b: [420, 272], easy: true },
+  { id: 'tummy', en: 'tummy', pt: 'barriga', g: 'f', say: 'Pat your tummy!', ptSay: 'Faça carinho na barriga!', a: [240, 215], b: [420, 162], easy: true },
+  { id: 'legs', en: 'legs', pt: 'pernas', g: 'f', pl: true, ptPl: true, say: 'Kick your legs!', ptSay: 'Chute com as pernas!', a: [207, 304], b: [40, 335], easy: true },
+  { id: 'feet', en: 'feet', pt: 'pés', g: 'm', pl: true, ptPl: true, say: 'Stomp your feet!', ptSay: 'Bata os pés!', a: [190, 371], b: [40, 395], easy: true },
+  { id: 'neck', en: 'neck', pt: 'pescoço', g: 'm', say: 'Touch your neck!', ptSay: 'Toque no seu pescoço!', a: [240, 146], b: [420, 105] },
+  { id: 'shoulders', en: 'shoulders', pt: 'ombros', g: 'm', pl: true, ptPl: true, say: 'Shrug your shoulders!', ptSay: 'Levante os ombros!', a: [196, 163], b: [40, 128] },
+  { id: 'elbows', en: 'elbows', pt: 'cotovelos', g: 'm', pl: true, ptPl: true, say: 'Touch your elbows!', ptSay: 'Toque nos seus cotovelos!', a: [160, 216], b: [40, 205] },
+  { id: 'fingers', en: 'fingers', pt: 'dedos', g: 'm', pl: true, ptPl: true, say: 'Wiggle your fingers!', ptSay: 'Mexa os dedos!', a: [128, 290], b: [40, 282] },
+  { id: 'knees', en: 'knees', pt: 'joelhos', g: 'm', pl: true, ptPl: true, say: 'Bend your knees!', ptSay: 'Dobre os joelhos!', a: [255, 322], b: [420, 335] },
+  { id: 'toes', en: 'toes', pt: 'dedinhos do pé', g: 'm', pl: true, ptPl: true, say: 'Wiggle your toes!', ptSay: 'Mexa os dedinhos do pé!', a: [268, 384], b: [420, 395] },
+];
+
+/** Clothes. `slot` says where on the kid it goes (one item per slot). */
+const WI_CLOTHES = [
+  { id: 'hat', slot: 'head', en: 'hat', pt: 'chapéu', g: 'm', say: 'We wear a hat on our head.', ptSay: 'Usamos o chapéu na cabeça.', easy: true },
+  { id: 'cap', slot: 'head', en: 'cap', pt: 'boné', g: 'm', say: 'A cap keeps the sun out of your eyes.', ptSay: 'O boné protege os olhos do sol.', easy: true },
+  { id: 'beanie', slot: 'head', en: 'winter hat', pt: 'gorro', g: 'm', say: 'A winter hat keeps your head warm.', ptSay: 'O gorro esquenta a cabeça.' },
+  { id: 'glasses', slot: 'eyes', en: 'glasses', pt: 'óculos', g: 'm', pl: true, ptPl: true, say: 'Glasses help us see.', ptSay: 'Os óculos ajudam a enxergar.' },
+  { id: 'sunglasses', slot: 'eyes', en: 'sunglasses', pt: 'óculos de sol', g: 'm', pl: true, ptPl: true, say: 'Sunglasses for sunny days!', ptSay: 'Óculos de sol para os dias de sol!' },
+  { id: 'scarf', slot: 'neck', en: 'scarf', pt: 'cachecol', g: 'm', say: 'A scarf keeps your neck warm.', ptSay: 'O cachecol esquenta o pescoço.' },
+  { id: 'shirt', slot: 'torso', en: 'shirt', pt: 'camiseta', g: 'f', say: 'We wear a shirt on our body.', ptSay: 'Vestimos a camiseta no corpo.', easy: true },
+  { id: 'dress', slot: 'torso', en: 'dress', pt: 'vestido', g: 'm', say: 'What a pretty dress! Twirl around!', ptSay: 'Que vestido bonito! Dê uma voltinha!', easy: true },
+  { id: 'sweater', slot: 'torso', en: 'sweater', pt: 'suéter', g: 'm', say: 'A cozy sweater for cold days.', ptSay: 'Um suéter quentinho para os dias frios.' },
+  { id: 'coat', slot: 'torso', en: 'coat', pt: 'casaco', g: 'm', say: 'We wear a coat when it is cold outside.', ptSay: 'Usamos o casaco quando está frio lá fora.' },
+  { id: 'mittens', slot: 'hands', en: 'mittens', pt: 'luvas', g: 'f', pl: true, ptPl: true, say: 'Mittens keep your hands warm.', ptSay: 'As luvas esquentam as mãos.' },
+  { id: 'pants', slot: 'legs', en: 'pants', pt: 'calça', g: 'f', pl: true, say: 'We wear pants on our legs.', ptSay: 'Vestimos a calça nas pernas.', easy: true },
+  { id: 'shorts', slot: 'legs', en: 'shorts', pt: 'bermuda', g: 'f', pl: true, say: 'Shorts for hot sunny days!', ptSay: 'Bermuda para os dias quentes!', easy: true },
+  { id: 'skirt', slot: 'legs', en: 'skirt', pt: 'saia', g: 'f', say: 'A twirly skirt! Spin around!', ptSay: 'Uma saia que gira! Dê uma voltinha!' },
+  { id: 'shoes', slot: 'feet', en: 'shoes', pt: 'sapatos', g: 'm', pl: true, ptPl: true, say: 'We wear shoes on our feet.', ptSay: 'Usamos sapatos nos pés.', easy: true },
+  { id: 'socks', slot: 'feet', en: 'socks', pt: 'meias', g: 'f', pl: true, ptPl: true, say: 'Socks keep your toes warm.', ptSay: 'As meias esquentam os dedinhos.', easy: true },
+  { id: 'boots', slot: 'feet', en: 'boots', pt: 'botas', g: 'f', pl: true, ptPl: true, say: 'Boots for splashing in puddles!', ptSay: 'Botas para pular nas poças!' },
+];
+
+/** Where each clothing slot's callout goes on the kid. */
+const WI_SLOT_SPOTS = {
+  head: { a: [230, 24], b: [40, 40] },
+  eyes: { a: [252, 80], b: [420, 72] },
+  neck: { a: [250, 182], b: [420, 140] },
+  torso: { a: [212, 214], b: [40, 190] },
+  hands: { a: [134, 274], b: [40, 282] },
+  legs: { a: [258, 280], b: [420, 290] },
+  feet: { a: [196, 376], b: [40, 395] },
+};
+
+/** Things in the bedroom. The callout badge sits right on the thing. */
+const WI_ROOM_THINGS = [
+  { id: 'bed', en: 'bed', pt: 'cama', g: 'f', say: 'We sleep in the bed. Night night!', ptSay: 'Dormimos na cama. Boa noite!', b: [150, 252], easy: true },
+  { id: 'door', en: 'door', pt: 'porta', g: 'f', say: 'We open the door to go out. Knock knock!', ptSay: 'Abrimos a porta para sair. Toc toc!', b: [433, 108], easy: true },
+  { id: 'window', en: 'window', pt: 'janela', g: 'f', say: 'We look outside through the window.', ptSay: 'Olhamos lá fora pela janela.', b: [95, 116], easy: true },
+  { id: 'chair', en: 'chair', pt: 'cadeira', g: 'f', say: 'We sit on the chair.', ptSay: 'Sentamos na cadeira.', b: [432, 304], easy: true },
+  { id: 'lamp', en: 'lamp', pt: 'abajur', g: 'm', say: 'The lamp gives us light.', ptSay: 'O abajur dá luz.', b: [229, 122], easy: true },
+  { id: 'ball', en: 'ball', pt: 'bola', g: 'f', say: "Let's play ball! Bounce bounce!", ptSay: 'Vamos jogar bola! Quica, quica!', b: [276, 292], easy: true },
+  { id: 'teddy', en: 'teddy bear', pt: 'ursinho', g: 'm', say: 'Give the teddy bear a big hug!', ptSay: 'Dê um abraço bem forte no ursinho!', b: [172, 178], easy: true },
+  { id: 'books', en: 'books', pt: 'livros', g: 'm', pl: true, ptPl: true, say: 'We read books together!', ptSay: 'Lemos livros juntos!', b: [350, 80], easy: true },
+  { id: 'clock', en: 'clock', pt: 'relógio', g: 'm', say: 'The clock tells the time. Tick tock!', ptSay: 'O relógio mostra as horas. Tique-taque!', b: [282, 104] },
+  { id: 'pillow', en: 'pillow', pt: 'travesseiro', g: 'm', say: 'We rest our head on the pillow.', ptSay: 'Deitamos a cabeça no travesseiro.', b: [64, 186] },
+  { id: 'table', en: 'table', pt: 'mesinha', g: 'f', say: 'We put things on the table.', ptSay: 'Colocamos coisas na mesinha.', b: [229, 258] },
+  { id: 'picture', en: 'picture', pt: 'quadro', g: 'm', say: 'What a pretty picture!', ptSay: 'Que quadro bonito!', b: [209, 34] },
+  { id: 'plant', en: 'plant', pt: 'planta', g: 'f', say: 'The plant needs water and sun.', ptSay: 'A planta precisa de água e sol.', b: [284, 152] },
+  { id: 'rug', en: 'rug', pt: 'tapete', g: 'm', say: 'A soft rug to play on.', ptSay: 'Um tapete macio para brincar.', b: [300, 342] },
+  { id: 'toybox', en: 'toy box', pt: 'caixa de brinquedos', g: 'f', say: 'Toys go in the toy box! Clean up time!', ptSay: 'Os brinquedos moram na caixa! Hora de arrumar!', b: [364, 300] },
+  { id: 'curtains', en: 'curtains', pt: 'cortinas', g: 'f', pl: true, ptPl: true, say: 'We close the curtains at night.', ptSay: 'Fechamos as cortinas à noite.', b: [36, 150] },
+];
+
+/** Answers for the "What Is It For?" riddles (level 5). */
+const WI_THINGS = {
+  eyes: { emoji: '👀', en: 'eyes', pt: 'olhos' },
+  ears: { emoji: '👂', en: 'ears', pt: 'orelhas' },
+  nose: { emoji: '👃', en: 'nose', pt: 'nariz' },
+  mouth: { emoji: '👄', en: 'mouth', pt: 'boca' },
+  teeth: { emoji: '🦷', en: 'teeth', pt: 'dentes' },
+  hands: { emoji: '👏', en: 'hands', pt: 'mãos' },
+  feet: { emoji: '🦶', en: 'feet', pt: 'pés' },
+  shoes: { emoji: '👟', en: 'shoes', pt: 'sapatos' },
+  hat: { emoji: '👒', en: 'hat', pt: 'chapéu' },
+  mittens: { emoji: '🧤', en: 'mittens', pt: 'luvas' },
+  socks: { emoji: '🧦', en: 'socks', pt: 'meias' },
+  coat: { emoji: '🧥', en: 'coat', pt: 'casaco' },
+  glasses: { emoji: '👓', en: 'glasses', pt: 'óculos' },
+  pants: { emoji: '👖', en: 'pants', pt: 'calça' },
+  bed: { emoji: '🛏️', en: 'bed', pt: 'cama' },
+  chair: { emoji: '🪑', en: 'chair', pt: 'cadeira' },
+  clock: { emoji: '⏰', en: 'clock', pt: 'relógio' },
+  books: { emoji: '📚', en: 'books', pt: 'livros' },
+  teddy: { emoji: '🧸', en: 'teddy bear', pt: 'ursinho' },
+  door: { emoji: '🚪', en: 'door', pt: 'porta' },
+  window: { emoji: '🪟', en: 'window', pt: 'janela' },
+  light: { emoji: '💡', en: 'light', pt: 'luz' },
+  ball: { emoji: '⚽', en: 'ball', pt: 'bola' },
+  toothbrush: { emoji: '🪥', en: 'toothbrush', pt: 'escova de dentes' },
+  soap: { emoji: '🧼', en: 'soap', pt: 'sabonete' },
+};
+
+/**
+ * Riddles: a question and the WI_THINGS key that answers it. `avoid` lists
+ * things that would also be a fair answer, so they never show up as a
+ * "wrong" choice next to it.
+ */
+const WI_RIDDLES = [
+  { q: 'What do we see with?', ptQ: 'Com o que a gente vê?', ans: 'eyes', avoid: ['glasses'] },
+  { q: 'What do we hear with?', ptQ: 'Com o que a gente escuta?', ans: 'ears' },
+  { q: 'What do we smell flowers with?', ptQ: 'Com o que a gente cheira as flores?', ans: 'nose' },
+  { q: 'What do we eat with?', ptQ: 'Com o que a gente come?', ans: 'mouth', avoid: ['teeth'] },
+  { q: 'What do we chew with?', ptQ: 'Com o que a gente mastiga?', ans: 'teeth', avoid: ['mouth'] },
+  { q: 'What do we clap with?', ptQ: 'Com o que a gente bate palmas?', ans: 'hands', avoid: ['mittens'] },
+  { q: 'What do we walk with?', ptQ: 'Com o que a gente anda?', ans: 'feet', avoid: ['shoes', 'socks'] },
+  { q: 'What do we wear on our feet?', ptQ: 'O que a gente usa nos pés?', ans: 'shoes', avoid: ['socks'] },
+  { q: 'What do we wear on our head?', ptQ: 'O que a gente usa na cabeça?', ans: 'hat' },
+  { q: 'What keeps our hands warm?', ptQ: 'O que esquenta as nossas mãos?', ans: 'mittens', avoid: ['coat'] },
+  { q: 'What do we wear on our feet inside our shoes?', ptQ: 'O que a gente usa nos pés dentro do sapato?', ans: 'socks', avoid: ['shoes'] },
+  { q: 'What do we wear when it is cold outside?', ptQ: 'O que a gente veste quando está frio?', ans: 'coat', avoid: ['mittens', 'socks', 'pants', 'hat', 'shoes'] },
+  { q: 'What helps us see better?', ptQ: 'O que ajuda a gente a enxergar melhor?', ans: 'glasses', avoid: ['eyes', 'light', 'window'] },
+  { q: 'What do we wear on our legs?', ptQ: 'O que a gente veste nas pernas?', ans: 'pants', avoid: ['socks'] },
+  { q: 'Where do we sleep?', ptQ: 'Onde a gente dorme?', ans: 'bed' },
+  { q: 'What do we sit on?', ptQ: 'Onde a gente senta?', ans: 'chair', avoid: ['bed'] },
+  { q: 'What tells us the time?', ptQ: 'O que mostra as horas?', ans: 'clock' },
+  { q: 'What do we read?', ptQ: 'O que a gente lê?', ans: 'books' },
+  { q: 'What do we hug at bedtime?', ptQ: 'O que a gente abraça na hora de dormir?', ans: 'teddy' },
+  { q: 'What do we open to go outside?', ptQ: 'O que a gente abre para sair?', ans: 'door', avoid: ['window'] },
+  { q: 'What do we look outside through?', ptQ: 'Por onde a gente olha lá fora?', ans: 'window', avoid: ['door', 'glasses', 'eyes'] },
+  { q: 'What helps us see in the dark?', ptQ: 'O que ajuda a gente a ver no escuro?', ans: 'light', avoid: ['eyes', 'glasses'] },
+  { q: 'What do we kick and throw?', ptQ: 'O que a gente chuta e joga?', ans: 'ball' },
+  { q: 'What do we brush our teeth with?', ptQ: 'Com o que a gente escova os dentes?', ans: 'toothbrush', avoid: ['hands'] },
+  { q: 'What do we wash our hands with?', ptQ: 'Com o que a gente lava as mãos?', ans: 'soap' },
+];
+
+/**
+ * State for the current picture round.
+ * @type {{level: number, stage: HTMLElement, items: object[], numbered: object[], target: object, oops: Object<string, boolean>}|null}
+ */
+let wiState = null;
+
+/** Picks a random array element. */
+function wiAny(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+
+/** Wraps a drawing in a tappable part group (or a plain group when not live). */
+function wiG(id, live, inner) {
+  return live ? `<g class="wi-part" data-part="${id}">${inner}</g>` : `<g>${inner}</g>`;
+}
+
+/** Picks the kid's look: skin tone, hair color and style, clothes colors. */
+function wiPickLook() {
+  const colors = shuffle(WI_PALETTE);
+  return {
+    skin: wiAny(WI_SKINS),
+    hair: wiAny(WI_HAIRS),
+    style: wiAny(WI_HAIR_STYLES),
+    shirt: colors[0],
+    shorts: colors[1],
+    accent: colors[2],
+  };
+}
+
+// ── Names & speech ──
+
+/** The Portuguese article for an item: o / a / os / as. */
+function wiArt(item) {
+  return (item.g === 'f' ? 'a' : 'o') + (item.ptPl ? 's' : '');
+}
+
+/** The item's word in the current language. */
+function wiWord(item) {
+  return lang === 'pt' ? item.pt : item.en;
+}
+
+/**
+ * "Where is the nose?" / "Cadê o nariz?" — the word can be wrapped (e.g.
+ * in a highlight span) via `wrap`.
+ */
+function wiWhere(item, wrap = w => w) {
+  if (lang === 'pt') return `Cadê ${wiArt(item)} ${wrap(item.pt)}?`;
+  return `Where ${item.pl ? 'are' : 'is'} the ${wrap(item.en)}?`;
+}
+
+/** "That's the ear!" / "Essa é a orelha!" */
+function wiThatIs(item) {
+  if (lang === 'pt') {
+    const lead = item.g === 'f' ? (item.ptPl ? 'Essas são' : 'Essa é') : (item.ptPl ? 'Esses são' : 'Esse é');
+    return `${lead} ${wiArt(item)} ${item.pt}!`;
+  }
+  return `${item.pl ? 'Those are' : "That's"} the ${item.en}!`;
+}
+
+/** "Yes! The nose! Touch your nose! Beep!" */
+function wiYesSpeech(item) {
+  if (lang === 'pt') {
+    const art = wiArt(item);
+    return `Isso! ${art.charAt(0).toUpperCase() + art.slice(1)} ${item.pt}! ${item.ptSay}`;
+  }
+  return `Yes! The ${item.en}! ${item.say}`;
+}
+
+/** Speaks the current question again (speaker button / Space). */
+function wiSayPrompt() {
+  if (wiState) Audio_.speak(wiWhere(wiState.target));
+}
+
+// ── Drawings ──
+
+/**
+ * A big friendly head, drawn in its own 400×300 space (head centered at
+ * 200,155). Used full-size on the face level and scaled down onto the kid.
+ * @param {object} look
+ * @param {boolean} live - Wrap each face part in a tappable group
+ */
+function wiHeadSVG(look, live) {
+  const skin = look.skin;
+  const skinD = farmShade(skin, -0.16);
+  const hairS = `stroke="${farmShade(look.hair, -0.35)}" stroke-width="3" stroke-linejoin="round"`;
+  let s = '';
+
+  // Hair behind the head: pigtail puffs or curly volume
+  let back = '';
+  if (look.style === 'pigtails') {
+    back = `<circle cx="92" cy="118" r="32" fill="${look.hair}" ${hairS}/><circle cx="308" cy="118" r="32" fill="${look.hair}" ${hairS}/>`;
+  } else if (look.style === 'curly') {
+    back = `<ellipse cx="200" cy="138" rx="112" ry="104" fill="${look.hair}" ${hairS}/>`;
+  }
+  if (back) s += wiG('hair', live, back);
+
+  // Ears
+  s += wiG('ears', live,
+    `<ellipse cx="108" cy="168" rx="19" ry="25" fill="${skin}" ${WI_S}/><path d="M106 156 Q96 168 107 182" fill="none" stroke="${skinD}" stroke-width="4" stroke-linecap="round"/>` +
+    `<ellipse cx="292" cy="168" rx="19" ry="25" fill="${skin}" ${WI_S}/><path d="M294 156 Q304 168 293 182" fill="none" stroke="${skinD}" stroke-width="4" stroke-linecap="round"/>`);
+
+  // Face
+  s += `<ellipse cx="200" cy="155" rx="92" ry="100" fill="${skin}" ${WI_S}/>`;
+
+  // Hair on top (with bangs)
+  let front = `<path d="M106 150 C94 62 146 42 200 42 C254 42 306 62 294 150 C286 120 272 102 252 92 C238 108 214 112 196 100 C178 112 150 110 136 96 C120 108 110 128 106 150 Z" fill="${look.hair}" ${hairS}/>`;
+  if (look.style === 'curly') {
+    for (let i = 0; i <= 8; i++) {
+      const ang = Math.PI * (1.08 + i * 0.105);
+      const x = 200 + 94 * Math.cos(ang), y = 138 + 92 * Math.sin(ang);
+      front += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="23" fill="${look.hair}"/>`;
+    }
+  } else if (look.style === 'pigtails') {
+    front += `<circle cx="116" cy="100" r="9" fill="${look.accent}" ${WI_S}/><circle cx="284" cy="100" r="9" fill="${look.accent}" ${WI_S}/>`;
+  }
+  s += wiG('hair', live, front);
+
+  // Rosy cheeks (with a roomier invisible tap area)
+  s += wiG('cheeks', live,
+    `<ellipse cx="140" cy="200" rx="18" ry="11" fill="#ff8fab" opacity="0.75"/><ellipse cx="260" cy="200" rx="18" ry="11" fill="#ff8fab" opacity="0.75"/>` +
+    `<ellipse cx="140" cy="200" rx="25" ry="17" fill="transparent"/><ellipse cx="260" cy="200" rx="25" ry="17" fill="transparent"/>`);
+
+  // Chin
+  s += wiG('chin', live,
+    `<path d="M184 247 Q200 254 216 247" fill="none" stroke="${skinD}" stroke-width="3.5" stroke-linecap="round"/>` +
+    `<ellipse cx="200" cy="247" rx="36" ry="10" fill="transparent"/>`);
+
+  // Eyebrows
+  const browD = ['M140 122 Q160 106 182 118', 'M218 118 Q240 106 260 122'];
+  s += wiG('eyebrows', live, browD.map(d =>
+    `<path d="${d}" fill="none" stroke="${farmShade(look.hair, -0.15)}" stroke-width="7" stroke-linecap="round"/>` +
+    `<path d="${d}" fill="none" stroke="transparent" stroke-width="22" stroke-linecap="round"/>`).join(''));
+
+  // Eyes (they blink)
+  s += wiG('eyes', live, [162, 238].map(x =>
+    `<g class="wi-eye"><ellipse cx="${x}" cy="152" rx="16" ry="19" fill="#fff" stroke="${WI_OL}" stroke-width="3"/>` +
+    `<circle cx="${x + 2}" cy="155" r="9.5" fill="#2b1a10"/><circle cx="${x + 5.5}" cy="150" r="3.4" fill="#fff"/></g>`).join(''));
+
+  // Nose
+  s += wiG('nose', live,
+    `<ellipse cx="200" cy="190" rx="13" ry="10" fill="${skinD}" stroke="${WI_OL}" stroke-width="2.5"/>` +
+    `<ellipse cx="195" cy="186" rx="4" ry="2.5" fill="#fff" opacity="0.5"/><circle cx="200" cy="190" r="20" fill="transparent"/>`);
+
+  // Big open smile with a tongue
+  s += wiG('mouth', live,
+    `<path d="M166 208 Q200 218 234 208 Q232 239 200 240 Q168 239 166 208 Z" fill="#8e2b3a" ${WI_S}/>` +
+    `<path d="M170 211 Q200 219 230 211 L229 216 Q200 224 171 216 Z" fill="#fff"/>` +
+    `<path d="M182 232 Q191 222 200 227 Q209 222 218 232 Q200 241 182 232 Z" fill="#ff7f8f"/>`);
+  return s;
+}
+
+/** Wraps head-space drawings (head, hats, glasses) so they sit on the kid. */
+function wiOnKidHead(inner) {
+  return `<g transform="translate(230 80) scale(0.58) translate(-200 -155)">${inner}</g>`;
+}
+
+/** An arm as a thick outlined stroke (shoulder → elbow → wrist). */
+function wiLimb(d, w, fill) {
+  return `<path d="${d}" fill="none" stroke="${WI_OL}" stroke-width="${w + 6}" stroke-linecap="round" stroke-linejoin="round"/>` +
+    `<path d="${d}" fill="none" stroke="${fill}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+}
+
+const WI_ARM_L = 'M194 166 L160 216 L140 258';
+const WI_ARM_R = 'M266 166 L300 216 L320 258';
+const WI_TORSO = 'M194 160 Q230 151 266 160 L274 254 Q230 262 186 254 Z';
+const WI_SHORTS = 'M188 246 L272 246 L280 298 L236 298 L230 274 L224 298 L180 298 Z';
+
+/** Fingers for one hand (palm at cx,272); dir = -1 for the left hand, 1 for the right. */
+function wiFingers(cx, dir, skin) {
+  const tips = [[-12, 15], [-4, 20], [5, 20], [13, 15], [17, -3]];
+  return tips.map(([dx, dy]) => {
+    const x2 = cx + dx * -dir, y2 = 272 + dy;
+    return `<path d="M${cx} 272 L${x2} ${y2}" stroke="${WI_OL}" stroke-width="10" stroke-linecap="round"/>` +
+      `<path d="M${cx} 272 L${x2} ${y2}" stroke="${skin}" stroke-width="5" stroke-linecap="round"/>`;
+  }).join('');
+}
+
+/** Toes along the front of one foot centered at cx (big toe toward the middle). */
+function wiToes(cx, dir, skin) {
+  let s = '';
+  for (let i = 0; i < 5; i++) {
+    const x = cx + (i - 2) * 7 * dir;
+    s += `<circle cx="${x}" cy="383" r="${i === 0 ? 3.6 : i === 4 ? 5.4 : 4.4}" fill="${skin}" stroke="${WI_OL}" stroke-width="2"/>`;
+  }
+  return s;
+}
+
+/**
+ * The whole kid in a 460×440 picture.
+ * @param {object} look
+ * @param {'body'|'clothes'} mode - Which things are tappable: body parts, or the outfit
+ * @param {Object<string, object>} [outfit] - Clothing item per slot (clothes mode)
+ */
+function wiKidSVG(look, mode, outfit = {}) {
+  const live = mode === 'body';
+  const skin = look.skin, skinD = farmShade(skin, -0.16);
+  const has = slot => outfit[slot] ? outfit[slot].id : null;
+  const C = id => look.cloth[id];
+  let s = `<ellipse cx="230" cy="392" rx="120" ry="14" fill="rgba(0,0,0,0.12)"/>`;
+  s += '<g class="wi-kid">';
+
+  // Legs, knees, feet, toes
+  s += wiG('legs', live, wiLimb('M208 282 L205 362', 25, skin) + wiLimb('M252 282 L255 362', 25, skin));
+  s += wiG('knees', live,
+    `<path d="M199 324 Q205 330 212 324 M248 324 Q255 330 261 324" fill="none" stroke="${skinD}" stroke-width="3" stroke-linecap="round"/>` +
+    `<circle cx="205" cy="322" r="15" fill="transparent"/><circle cx="255" cy="322" r="15" fill="transparent"/>`);
+  if (mode === 'body') s += wiG('feet', live,
+    `<ellipse cx="197" cy="373" rx="22" ry="12" fill="${skin}" ${WI_S}/><ellipse cx="263" cy="373" rx="22" ry="12" fill="${skin}" ${WI_S}/>`);
+  if (mode === 'body') s += wiG('toes', live, wiToes(197, 1, skin) + wiToes(263, -1, skin) +
+    `<ellipse cx="197" cy="383" rx="22" ry="7" fill="transparent"/><ellipse cx="263" cy="383" rx="22" ry="7" fill="transparent"/>`);
+
+  // Arms, elbows, hands, fingers
+  s += wiG('arms', live, wiLimb(WI_ARM_L, 20, skin) + wiLimb(WI_ARM_R, 20, skin));
+  s += wiG('elbows', live,
+    `<path d="M154 214 Q160 220 167 216 M293 216 Q300 220 306 214" fill="none" stroke="${skinD}" stroke-width="3" stroke-linecap="round"/>` +
+    `<circle cx="160" cy="216" r="14" fill="transparent"/><circle cx="300" cy="216" r="14" fill="transparent"/>`);
+  if (!outfit.hands) s += wiG('fingers', live, wiFingers(136, -1, skin) + wiFingers(324, 1, skin) +
+    `<circle cx="130" cy="287" r="13" fill="transparent"/><circle cx="330" cy="287" r="13" fill="transparent"/>`);
+  s += wiG('hands', live, `<circle cx="136" cy="272" r="14" fill="${skin}" ${WI_S}/><circle cx="324" cy="272" r="14" fill="${skin}" ${WI_S}/>`);
+
+  // Neck
+  s += wiG('neck', live, `<rect x="216" y="128" width="28" height="38" fill="${skin}" ${WI_S}/>`);
+
+  if (mode === 'body') {
+    // A t-shirt and shorts — the tummy is the shirt's middle
+    s += `<path d="${WI_SHORTS}" fill="${look.shorts}" ${WI_S}/>`;
+    s += wiG('tummy', live,
+      `<path d="${WI_TORSO}" fill="${look.shirt}" ${WI_S}/>` +
+      `<path d="M214 158 Q230 170 246 158" fill="none" stroke="${WI_OL}" stroke-width="3" stroke-linecap="round"/>` +
+      `<path d="M230 196 l5.5 11 12 1.8 -8.7 8.5 2 12 -10.8 -5.7 -10.8 5.7 2 -12 -8.7 -8.5 12 -1.8 z" fill="${look.accent}" stroke="${WI_OL}" stroke-width="2" stroke-linejoin="round"/>`);
+    s += wiLimb('M194 164 L182 182', 22, look.shirt) + wiLimb('M266 164 L278 182', 22, look.shirt);
+    s += wiG('shoulders', live, `<circle cx="196" cy="163" r="15" fill="transparent"/><circle cx="264" cy="163" r="15" fill="transparent"/>`);
+    s += wiG('head', live, wiOnKidHead(wiHeadSVG(look, false)));
+  } else {
+    // Clothes, back to front
+    const legs = has('legs'), feet = has('feet'), torso = has('torso');
+    if (legs === 'pants') {
+      s += wiG('pants', true, `<path d="M188 246 L272 246 L278 360 L238 360 L230 284 L222 360 L182 360 Z" fill="${C('pants')}" ${WI_S}/>` +
+        `<path d="M208 252 V268 M252 252 V268" stroke="${farmShade(C('pants'), -0.25)}" stroke-width="2.5"/>`);
+    } else if (legs === 'shorts') {
+      s += wiG('shorts', true, `<path d="${WI_SHORTS}" fill="${C('shorts')}" ${WI_S}/>` +
+        `<path d="M186 290 L224 290 M236 290 L274 290" stroke="${farmShade(C('shorts'), 0.4)}" stroke-width="3"/>`);
+    } else if (legs === 'skirt') {
+      s += wiG('skirt', true, `<path d="M190 242 L270 242 L294 306 Q230 318 166 306 Z" fill="${C('skirt')}" ${WI_S}/>` +
+        `<path d="M212 246 L202 310 M230 246 V313 M248 246 L258 310" stroke="${farmShade(C('skirt'), -0.2)}" stroke-width="2.5"/>`);
+    }
+    if (feet === 'socks') {
+      const c = C('socks'), st = farmShade(c, 0.55);
+      s += wiG('socks', true, [[197, 205], [263, 255]].map(([x, lx]) =>
+        `<rect x="${lx - 14}" y="334" width="28" height="40" rx="5" fill="${c}" ${WI_S}/>` +
+        `<ellipse cx="${x}" cy="374" rx="23" ry="13" fill="${c}" ${WI_S}/>` +
+        `<path d="M${lx - 12} 344 h24 M${lx - 12} 354 h24" stroke="${st}" stroke-width="4"/>`).join(''));
+    } else if (feet === 'shoes') {
+      const c = C('shoes');
+      s += wiG('shoes', true, [197, 263].map(x =>
+        `<path d="M${x - 25} 378 Q${x - 25} 360 ${x} 359 Q${x + 25} 360 ${x + 25} 378 Z" fill="${c}" ${WI_S}/>` +
+        `<rect x="${x - 27}" y="376" width="54" height="9" rx="4.5" fill="#fff" ${WI_S}/>` +
+        `<path d="M${x - 8} 365 h16 M${x - 8} 371 h16" stroke="#fff" stroke-width="3" stroke-linecap="round"/>`).join(''));
+    } else if (feet === 'boots') {
+      const c = C('boots');
+      s += wiG('boots', true, [197, 263].map(x => {
+        const sx = x + (x < 230 ? 8 : -8);
+        return `<path d="M${sx - 16} 326 H${sx + 16} V362 Q${x + 26} 362 ${x + 26} 378 V386 H${x - 26} V376 Q${x - 26} 362 ${sx - 16} 360 Z" fill="${c}" ${WI_S}/>` +
+          `<rect x="${sx - 18}" y="322" width="36" height="10" rx="4" fill="${farmShade(c, -0.25)}" ${WI_S}/>`;
+      }).join(''));
+    }
+
+    if (torso === 'shirt') {
+      const c = C('shirt');
+      s += wiG('shirt', true, `<path d="${WI_TORSO}" fill="${c}" ${WI_S}/>` +
+        wiLimb('M194 164 L182 182', 22, c) + wiLimb('M266 164 L278 182', 22, c) +
+        `<path d="M214 158 Q230 170 246 158" fill="none" stroke="${WI_OL}" stroke-width="3" stroke-linecap="round"/>` +
+        `<circle cx="230" cy="212" r="13" fill="${farmShade(c, 0.5)}" stroke="${WI_OL}" stroke-width="2"/>`);
+    } else if (torso === 'sweater') {
+      const c = C('sweater'), st = farmShade(c, 0.45);
+      s += wiG('sweater', true, wiLimb('M194 166 L160 216 L143 252', 22, c) + wiLimb('M266 166 L300 216 L317 252', 22, c) +
+        `<path d="${WI_TORSO}" fill="${c}" ${WI_S}/>` +
+        `<path d="M190 200 H270 M189 214 H271" stroke="${st}" stroke-width="6"/>` +
+        `<path d="M188 244 Q230 252 272 244" fill="none" stroke="${farmShade(c, -0.2)}" stroke-width="5"/>` +
+        `<path d="M212 157 Q230 172 248 157" fill="none" stroke="${WI_OL}" stroke-width="3" stroke-linecap="round"/>`);
+    } else if (torso === 'coat') {
+      const c = C('coat');
+      s += wiG('coat', true, wiLimb('M194 166 L160 216 L143 252', 23, c) + wiLimb('M266 166 L300 216 L317 252', 23, c) +
+        `<path d="M192 157 Q230 148 268 157 L280 272 Q230 280 180 272 Z" fill="${c}" ${WI_S}/>` +
+        `<path d="M230 160 V276" stroke="${WI_OL}" stroke-width="2.5"/>` +
+        `<path d="M212 156 L230 180 L248 156" fill="${farmShade(c, -0.2)}" ${WI_S}/>` +
+        [198, 228, 258].map(y => `<circle cx="240" cy="${y}" r="5" fill="${farmShade(c, 0.55)}" stroke="${WI_OL}" stroke-width="2"/>`).join('') +
+        `<rect x="196" y="236" width="20" height="16" rx="3" fill="${farmShade(c, -0.15)}" stroke="${WI_OL}" stroke-width="2"/>`);
+    } else if (torso === 'dress') {
+      const c = C('dress'), dot = farmShade(c, 0.55);
+      let dots = '';
+      [[196, 262], [222, 284], [248, 266], [272, 290], [210, 304], [236, 306], [188, 290], [262, 304], [230, 186], [214, 206], [246, 208]]
+        .forEach(([x, y]) => { dots += `<circle cx="${x}" cy="${y}" r="4.5" fill="${dot}"/>`; });
+      s += wiG('dress', true, wiLimb('M194 164 L182 182', 22, c) + wiLimb('M266 164 L278 182', 22, c) +
+        `<path d="M196 232 L264 232 L302 312 Q230 326 158 312 Z" fill="${c}" ${WI_S}/>` +
+        `<path d="M194 160 Q230 151 266 160 L264 236 L196 236 Z" fill="${c}" ${WI_S}/>` + dots +
+        `<rect x="194" y="228" width="72" height="11" rx="5" fill="${look.accent}" ${WI_S}/>` +
+        `<path d="M214 158 Q230 170 246 158" fill="none" stroke="${WI_OL}" stroke-width="3" stroke-linecap="round"/>`);
+    }
+
+    if (has('hands') === 'mittens') {
+      const c = C('mittens');
+      s += wiG('mittens', true, [[136, -1], [324, 1]].map(([x, d]) =>
+        `<ellipse cx="${x - 14 * d}" cy="266" rx="7" ry="10" transform="rotate(${-30 * d} ${x - 14 * d} 266)" fill="${c}" ${WI_S}/>` +
+        `<ellipse cx="${x}" cy="276" rx="16" ry="20" fill="${c}" ${WI_S}/>` +
+        `<rect x="${x - 15}" y="252" width="30" height="10" rx="4" fill="${farmShade(c, 0.5)}" ${WI_S}/>`).join(''));
+    }
+
+    // Head (not tappable here) and the things worn on it
+    s += wiOnKidHead(wiHeadSVG(look, false));
+
+    if (has('neck') === 'scarf') {
+      const c = C('scarf'), st = farmShade(c, 0.5);
+      s += wiG('scarf', true,
+        `<path d="M240 152 L262 154 L258 214 L238 212 Z" fill="${c}" ${WI_S}/>` +
+        `<path d="M240 172 L260 173 M239 192 L259 193" stroke="${st}" stroke-width="5"/>` +
+        `<path d="M241 212 v8 M247 213 v8 M253 213 v8" stroke="${c}" stroke-width="3" stroke-linecap="round"/>` +
+        `<path d="M198 140 Q230 156 262 140 L264 160 Q230 176 196 160 Z" fill="${c}" ${WI_S}/>` +
+        `<path d="M214 146 L214 166 M246 146 L246 166" stroke="${st}" stroke-width="5"/>`);
+    }
+
+    const eyes = has('eyes');
+    if (eyes) {
+      const c = C(eyes), sun = eyes === 'sunglasses';
+      const lens = sun ? 'fill="#1d1d2b" fill-opacity="0.9"' : 'fill="#dff6ff" fill-opacity="0.35"';
+      s += wiG(eyes, true, wiOnKidHead(
+        `<path d="M134 146 L108 140 M266 146 L292 140" stroke="${c}" stroke-width="7" stroke-linecap="round"/>` +
+        [162, 238].map(x => `<circle cx="${x}" cy="152" r="28" ${lens} stroke="${c}" stroke-width="8"/>` +
+          (sun ? `<path d="M${x - 14} 142 L${x - 4} 134" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity="0.7"/>` : '')).join('') +
+        `<path d="M190 148 Q200 138 210 148" fill="none" stroke="${c}" stroke-width="7" stroke-linecap="round"/>`));
+    }
+
+    const head = has('head');
+    if (head === 'hat') {
+      const c = C('hat');
+      s += wiG('hat', true, wiOnKidHead(
+        `<ellipse cx="200" cy="84" rx="150" ry="30" fill="${c}" ${WI_S}/>` +
+        `<path d="M118 86 Q118 6 200 6 Q282 6 282 86 Z" fill="${c}" ${WI_S}/>` +
+        `<path d="M119 62 Q200 48 281 62 L282 84 Q200 70 118 84 Z" fill="${look.accent}" ${WI_S}/>` +
+        `<circle cx="260" cy="66" r="10" fill="#fff" ${WI_S}/><circle cx="260" cy="66" r="4" fill="#f1c40f"/>`));
+    } else if (head === 'cap') {
+      const c = C('cap');
+      s += wiG('cap', true, wiOnKidHead(
+        `<path d="M104 100 Q100 24 200 22 Q300 24 296 100 Z" fill="${c}" ${WI_S}/>` +
+        `<path d="M200 24 V98" stroke="${farmShade(c, -0.25)}" stroke-width="3"/>` +
+        `<path d="M92 104 Q200 78 308 104 Q306 124 200 116 Q94 124 92 104 Z" fill="${farmShade(c, -0.22)}" ${WI_S}/>` +
+        `<circle cx="200" cy="22" r="9" fill="${farmShade(c, -0.22)}" ${WI_S}/>`));
+    } else if (head === 'beanie') {
+      const c = C('beanie'), band = farmShade(c, 0.45);
+      s += wiG('beanie', true, wiOnKidHead(
+        `<path d="M104 112 Q98 22 200 20 Q302 22 296 112 Z" fill="${c}" ${WI_S}/>` +
+        `<path d="M96 92 Q200 76 304 92 L304 122 Q200 106 96 122 Z" fill="${band}" ${WI_S}/>` +
+        [120, 145, 170, 195, 220, 245, 270].map(x => `<path d="M${x + 5} 89 V${x < 200 ? 117 : 115}" stroke="${farmShade(band, -0.15)}" stroke-width="3"/>`).join('') +
+        `<circle cx="200" cy="16" r="24" fill="${band}" ${WI_S}/>`));
+    }
+  }
+  s += '</g>';
+  return `<g transform="translate(0 ${WI_KID_DY})">${s}</g>`;
+}
+
+/**
+ * The bedroom picture (480×360). Every thing in it is tappable.
+ * @param {object} look - Supplies a few random colors
+ */
+function wiRoomSVG(look) {
+  const c = look.cloth;
+  const L = id => `class="wi-part" data-part="${id}"`;
+  let s = '';
+  // Wall, wallpaper dots, floor boards, baseboard
+  s += `<rect x="0" y="0" width="480" height="246" fill="${look.wall}"/>`;
+  for (let y = 18; y < 240; y += 36) {
+    for (let x = (y / 36) % 2 ? 30 : 12; x < 480; x += 36) s += `<circle cx="${x}" cy="${y}" r="3" fill="#fff" opacity="0.45"/>`;
+  }
+  s += `<rect x="0" y="246" width="480" height="114" fill="#deb07a"/>`;
+  [268, 296, 328].forEach(y => { s += `<path d="M0 ${y} H480" stroke="#c48e58" stroke-width="2"/>`; });
+  s += `<rect x="0" y="240" width="480" height="9" fill="#fff" stroke="#d9cfc4" stroke-width="1.5"/>`;
+
+  // Window with sky, sun and a cloud
+  s += `<g ${L('window')}><rect x="40" y="38" width="110" height="102" rx="4" fill="#fff" ${WI_S}/>` +
+    `<rect x="48" y="46" width="94" height="86" fill="#aee2ff"/><circle cx="122" cy="68" r="12" fill="#ffd54f"/>` +
+    `<path d="M62 104 q0 -12 12 -12 q4 -10 16 -6 q12 0 10 12 q8 2 6 10 h-44 z" fill="#fff"/>` +
+    `<path d="M95 46 V132 M48 89 H142" stroke="#fff" stroke-width="6"/><rect x="48" y="46" width="94" height="86" fill="none" stroke="${WI_OL}" stroke-width="2"/>` +
+    `<rect x="32" y="138" width="126" height="10" rx="3" fill="#fff" ${WI_S}/></g>`;
+  // Curtains on a rod
+  s += `<g ${L('curtains')}><path d="M20 30 H170" stroke="${WI_OL}" stroke-width="5" stroke-linecap="round"/>` +
+    `<circle cx="18" cy="30" r="6" fill="#f1c40f" ${WI_S}/><circle cx="172" cy="30" r="6" fill="#f1c40f" ${WI_S}/>` +
+    `<path d="M24 32 H62 Q54 80 64 118 Q44 128 52 168 H26 Q22 100 24 32 Z" fill="${c.curtains}" ${WI_S}/>` +
+    `<path d="M166 32 H128 Q136 80 126 118 Q146 128 138 168 H164 Q168 100 166 32 Z" fill="${c.curtains}" ${WI_S}/>` +
+    `<path d="M36 40 Q34 90 38 160 M154 40 Q156 90 152 160" stroke="${farmShade(c.curtains, -0.2)}" stroke-width="3" fill="none"/></g>`;
+  // Picture on the wall
+  s += `<g ${L('picture')}><rect x="180" y="48" width="58" height="50" rx="3" fill="#d4a017" ${WI_S}/>` +
+    `<rect x="187" y="55" width="44" height="36" fill="#e8f8ff"/><path d="M187 91 L202 70 L213 82 L220 74 L231 91 Z" fill="#6ab04c"/>` +
+    `<circle cx="222" cy="63" r="5" fill="#ff7f50"/><rect x="187" y="55" width="44" height="36" fill="none" stroke="${WI_OL}" stroke-width="2"/></g>`;
+  // Clock
+  s += `<g ${L('clock')}><circle cx="282" cy="60" r="27" fill="${c.clock}" ${WI_S}/><circle cx="282" cy="60" r="20" fill="#fff" stroke="${WI_OL}" stroke-width="2"/>` +
+    [0, 1, 2, 3].map(i => { const a = i * Math.PI / 2; return `<circle cx="${(282 + 15 * Math.cos(a)).toFixed(1)}" cy="${(60 + 15 * Math.sin(a)).toFixed(1)}" r="2" fill="${WI_OL}"/>`; }).join('') +
+    `<path d="M282 60 V47 M282 60 L292 64" stroke="${WI_OL}" stroke-width="3" stroke-linecap="round"/><circle cx="282" cy="60" r="3" fill="#e74c3c"/></g>`;
+  // Bookshelf full of books
+  let books = '';
+  [[100, 136], [146, 182], [192, 228]].forEach(([top, bot], row) => {
+    let x = 324;
+    let k = row;
+    while (x < 372) {
+      const w = 7 + ((k * 5) % 6);
+      if (x + w > 376) break;
+      const h = bot - top - 4 - ((k * 7) % 9);
+      books += `<rect x="${x}" y="${bot - h}" width="${w}" height="${h}" rx="1.5" fill="${WI_PALETTE[k % WI_PALETTE.length]}" stroke="${WI_OL}" stroke-width="1.5"/>`;
+      x += w + 1;
+      k += 3;
+    }
+  });
+  s += `<g ${L('books')}><rect x="316" y="90" width="66" height="156" rx="3" fill="#a66b3d" ${WI_S}/>` +
+    `<rect x="322" y="96" width="54" height="144" fill="#7a4a26"/>` + books +
+    `<path d="M322 136 H376 M322 182 H376 M322 228 H376" stroke="#a66b3d" stroke-width="5"/></g>`;
+  // Door
+  s += `<g ${L('door')}><rect x="398" y="68" width="70" height="178" rx="3" fill="${c.door}" ${WI_S}/>` +
+    `<rect x="408" y="80" width="50" height="62" rx="3" fill="none" stroke="${farmShade(c.door, -0.25)}" stroke-width="3"/>` +
+    `<rect x="408" y="154" width="50" height="78" rx="3" fill="none" stroke="${farmShade(c.door, -0.25)}" stroke-width="3"/>` +
+    `<circle cx="410" cy="156" r="6" fill="#f1c40f" ${WI_S}/></g>`;
+  // Plant
+  s += `<g ${L('plant')}><path d="M284 222 Q262 196 266 176 Q282 190 284 222 M284 222 Q300 192 306 180 Q306 204 284 222 M284 222 Q276 186 290 168 Q296 196 284 222" fill="#43a047" ${WI_S}/>` +
+    `<path d="M268 220 H300 L296 254 H272 Z" fill="#d35400" ${WI_S}/><rect x="265" y="216" width="38" height="9" rx="3" fill="#e67e22" ${WI_S}/></g>`;
+  // Bed (with blanket), then pillow and teddy on top
+  s += `<g ${L('bed')}><rect x="12" y="150" width="24" height="140" rx="10" fill="#a66b3d" ${WI_S}/>` +
+    `<rect x="178" y="200" width="18" height="90" rx="8" fill="#a66b3d" ${WI_S}/>` +
+    `<rect x="30" y="222" width="152" height="28" rx="6" fill="#fff" ${WI_S}/>` +
+    `<rect x="30" y="248" width="152" height="22" rx="4" fill="#a66b3d" ${WI_S}/>` +
+    `<path d="M96 214 H176 Q184 214 184 224 V262 Q184 270 176 270 H96 Z" fill="${c.blanket}" ${WI_S}/>` +
+    `<path d="M110 222 v40 M126 222 v40 M142 222 v40 M158 222 v40" stroke="${farmShade(c.blanket, 0.35)}" stroke-width="4"/></g>`;
+  s += `<g ${L('pillow')}><path d="M40 222 Q38 204 50 202 H86 Q98 204 96 222 Q68 228 40 222 Z" fill="#fdfdfd" ${WI_S}/>` +
+    `<path d="M52 210 Q68 214 84 210" stroke="#d6dde3" stroke-width="2.5" fill="none"/></g>`;
+  const bear = '#b9773d', bearL = '#e6b98a';
+  s += `<g ${L('teddy')}><circle cx="130" cy="174" r="7" fill="${bear}" ${WI_S}/><circle cx="152" cy="174" r="7" fill="${bear}" ${WI_S}/>` +
+    `<ellipse cx="141" cy="203" rx="17" ry="15" fill="${bear}" ${WI_S}/><ellipse cx="141" cy="206" rx="9" ry="8" fill="${bearL}"/>` +
+    `<circle cx="141" cy="183" r="14" fill="${bear}" ${WI_S}/><ellipse cx="141" cy="188" rx="6.5" ry="5" fill="${bearL}"/>` +
+    `<circle cx="136" cy="180" r="2" fill="${WI_OL}"/><circle cx="146" cy="180" r="2" fill="${WI_OL}"/><circle cx="141" cy="186" r="2.2" fill="${WI_OL}"/>` +
+    `<path d="M136 195 L141 199 L146 195 L141 192 Z" fill="${look.accent}" stroke="${WI_OL}" stroke-width="1.5"/></g>`;
+  // Nightstand table and lamp
+  s += `<g ${L('table')}><rect x="204" y="208" width="50" height="58" rx="4" fill="#c58a52" ${WI_S}/>` +
+    `<rect x="198" y="200" width="62" height="10" rx="3" fill="#a66b3d" ${WI_S}/>` +
+    `<rect x="212" y="224" width="34" height="18" rx="3" fill="none" stroke="${WI_OL}" stroke-width="2"/><circle cx="229" cy="233" r="2.5" fill="${WI_OL}"/>` +
+    `<path d="M208 266 V280 M250 266 V280" stroke="${WI_OL}" stroke-width="5" stroke-linecap="round"/></g>`;
+  s += `<g ${L('lamp')}><ellipse cx="229" cy="168" rx="34" ry="16" fill="#fff59d" opacity="0.5"/>` +
+    `<ellipse cx="229" cy="198" rx="14" ry="4" fill="${farmShade(c.lamp, -0.3)}" ${WI_S}/><rect x="226" y="164" width="6" height="34" fill="#888" stroke="${WI_OL}" stroke-width="1.5"/>` +
+    `<path d="M212 138 H246 L256 168 H202 Z" fill="${c.lamp}" ${WI_S}/></g>`;
+  // Rug, ball, toy box, chair
+  s += `<g ${L('rug')}><ellipse cx="300" cy="318" rx="112" ry="30" fill="${c.rug}" ${WI_S}/>` +
+    `<ellipse cx="300" cy="318" rx="84" ry="20" fill="none" stroke="${farmShade(c.rug, 0.45)}" stroke-width="5"/>` +
+    `<ellipse cx="300" cy="318" rx="52" ry="11" fill="none" stroke="${farmShade(c.rug, 0.45)}" stroke-width="5"/></g>`;
+  s += `<g ${L('toybox')}><rect x="330" y="268" width="68" height="52" rx="4" fill="${c.toybox}" ${WI_S}/>` +
+    `<rect x="372" y="250" width="18" height="18" fill="#f1c40f" ${WI_S}/>` +
+    `<path d="M346 268 l5 -14 5 14" fill="#e74c3c" ${WI_S}/>` +
+    `<rect x="326" y="262" width="76" height="12" rx="4" fill="${farmShade(c.toybox, -0.2)}" ${WI_S}/>` +
+    `<path d="M364 290 l4 8 9 1 -6.5 6 1.5 9 -8 -4.5 -8 4.5 1.5 -9 -6.5 -6 9 -1 z" fill="#fff" opacity="0.85"/></g>`;
+  s += `<g ${L('ball')}><circle cx="252" cy="310" r="18" fill="#fff" ${WI_S}/>` +
+    `<path d="M252 292 A18 18 0 0 1 270 310 L252 310 Z" fill="#e74c3c"/><path d="M252 310 L234 310 A18 18 0 0 0 252 328 Z" fill="#3498db"/>` +
+    `<path d="M270 310 A18 18 0 0 1 252 328 L252 310 Z" fill="#f1c40f"/><circle cx="252" cy="310" r="18" fill="none" stroke="${WI_OL}" stroke-width="3"/>` +
+    `<circle cx="252" cy="310" r="4" fill="#fff" stroke="${WI_OL}" stroke-width="1.5"/></g>`;
+  s += `<g ${L('chair')}><rect x="446" y="196" width="14" height="88" rx="5" fill="${c.chair}" ${WI_S}/>` +
+    `<rect x="404" y="270" width="62" height="14" rx="5" fill="${c.chair}" ${WI_S}/>` +
+    `<path d="M410 284 V340 M458 284 V340" stroke="${WI_OL}" stroke-width="9" stroke-linecap="round"/>` +
+    `<path d="M410 284 V340 M458 284 V340" stroke="${farmShade(c.chair, -0.2)}" stroke-width="4" stroke-linecap="round"/>` +
+    `<rect x="402" y="300" width="64" height="40" fill="transparent"/></g>`;
+  return s;
+}
+
+// ── Rounds ──
+
+/**
+ * Sets up a Where Is It? round. Levels: 1 My Face, 2 My Body, 3 Get
+ * Dressed, 4 My Room (tap the thing in a picture), 5 What Is It For?
+ * (riddles with picture choices). Pictures show the easy words before 3
+ * stars and every word after.
+ */
+function whereisRound() {
+  const level = getLevel('whereis');
+  if (level >= 4) { wiState = null; wiRiddleRound(); return; }
+  const hard = stars >= 3;
+  const look = wiPickLook();
+  const cols = shuffle(WI_PALETTE);
+  look.cloth = {};
+  [...WI_CLOTHES, ...WI_ROOM_THINGS, { id: 'blanket' }].forEach((it, i) => { look.cloth[it.id] = cols[i % cols.length]; });
+  // Clothes worn together should not share a color
+  const outfitCols = shuffle(WI_PALETTE);
+
+  let items, pool, svg, w, h, kind;
+  if (level === 0) {
+    kind = 'face'; w = 400; h = 300;
+    items = WI_FACE_PARTS;
+    pool = hard ? items : items.filter(p => p.easy);
+    svg = `<rect x="68" y="262" width="264" height="60" rx="30" fill="${look.shirt}" ${WI_S}/>` +
+      wiG('neck', true, `<rect x="174" y="226" width="52" height="56" fill="${look.skin}" ${WI_S}/>`) +
+      `<path d="M174 268 Q200 284 226 268" fill="none" stroke="${WI_OL}" stroke-width="3" stroke-linecap="round"/>` +
+      wiHeadSVG(look, true);
+  } else if (level === 1) {
+    kind = 'body'; w = 460; h = 440;
+    items = WI_BODY_PARTS;
+    pool = hard ? items : items.filter(p => p.easy);
+    svg = wiKidSVG(look, 'body');
+  } else if (level === 2) {
+    kind = 'clothes'; w = 460; h = 440;
+    const all = hard ? WI_CLOTHES : WI_CLOTHES.filter(c => c.easy);
+    const target = wiAny(all);
+    const bySlot = slot => all.filter(c => c.slot === slot);
+    const outfit = { [target.slot]: target };
+    if (!outfit.torso) outfit.torso = wiAny(bySlot('torso').filter(c => !(outfit.legs && c.id === 'dress')));
+    if (!outfit.legs && outfit.torso.id !== 'dress') outfit.legs = wiAny(bySlot('legs'));
+    if (!outfit.head) outfit.head = wiAny(bySlot('head'));
+    if (!outfit.feet) outfit.feet = wiAny(bySlot('feet'));
+    // Extras: glasses, scarf, mittens (always enough to number four things)
+    const extras = shuffle(['eyes', 'neck', 'hands'].filter(sl => !outfit[sl]));
+    extras.forEach(sl => {
+      if (Math.random() < (hard ? 0.5 : 0.2) || Object.keys(outfit).length < 4) {
+        outfit[sl] = wiAny(WI_CLOTHES.filter(c => c.slot === sl));
+      }
+    });
+    items = Object.values(outfit).map(it => ({ ...it, ...WI_SLOT_SPOTS[it.slot] }));
+    items.forEach((it, i) => { look.cloth[it.id] = outfitCols[i % outfitCols.length]; });
+    pool = items.filter(it => it.id === target.id);
+    svg = wiKidSVG(look, 'clothes', outfit);
+  } else {
+    kind = 'room'; w = 480; h = 360;
+    look.wall = wiAny(['#ffe9d6', '#e3f2fd', '#e8f5e9', '#fff6c9', '#f3e5f5']);
+    items = WI_ROOM_THINGS;
+    pool = hard ? items : items.filter(p => p.easy);
+    svg = wiRoomSVG(look);
+  }
+
+  const target = wiAny(pool);
+  const distractPool = (level === 2 || hard) ? items : items.filter(p => p.easy);
+  const numbered = shuffle([target, ...shuffle(distractPool.filter(p => p.id !== target.id)).slice(0, 3)]);
+
+  // Callout lines from each number to its thing
+  let leads = '';
+  numbered.forEach(it => {
+    if (!it.a) return;
+    const dy = (kind === 'body' || kind === 'clothes') ? WI_KID_DY : 0;
+    const [ax, ay] = [it.a[0], it.a[1] + dy], [bx, by] = [it.b[0], it.b[1] + dy];
+    leads += `<path d="M${bx} ${by} L${ax} ${ay}" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity="0.9"/>` +
+      `<path d="M${bx} ${by} L${ax} ${ay}" stroke="#6c5ce7" stroke-width="2.5" stroke-dasharray="6 5" stroke-linecap="round"/>` +
+      `<circle cx="${ax}" cy="${ay}" r="5" fill="#fff" stroke="#6c5ce7" stroke-width="2.5"/>`;
+  });
+
+  let html = `<div class="wi-stage wi-${kind}" id="wi-stage" style="--ar:${(w / h).toFixed(4)}">`;
+  html += `<svg class="wi-svg" viewBox="0 0 ${w} ${h}" aria-hidden="true">${svg}<g class="wi-leads">${leads}</g></svg>`;
+  numbered.forEach((it, i) => {
+    const dy = (kind === 'body' || kind === 'clothes') ? WI_KID_DY : 0;
+    const left = (it.b[0] / w * 100).toFixed(2), top = ((it.b[1] + dy) / h * 100).toFixed(2);
+    html += `<button class="wi-badge" data-part="${it.id}" style="left:${left}%;top:${top}%" aria-label="${i + 1}">${keycapHTML(String(i + 1))}</button>`;
+  });
+  html += '</div>';
+  extraArea.innerHTML = html;
+
+  const stage = extraArea.querySelector('#wi-stage');
+  wiState = { level, stage, items, numbered, target, kind, w, h, oops: {} };
+  stage.addEventListener('pointerdown', wiPointer);
+
+  promptEmoji.textContent = '';
+  promptText.innerHTML = wiWhere(target, word => `<span class="prompt-highlight wi-word">${word}</span>`) +
+    ' <button class="farm-say" aria-label="say again">🔊</button>';
+  promptText.querySelector('.farm-say').addEventListener('click', wiSayPrompt);
+  choicesEl.className = 'choices';
+  choicesEl.innerHTML = '';
+
+  setKeyHint(t('wiHint'));
+  setTimeout(() => {
+    if (currentGame === 'whereis' && wiState && wiState.stage === stage) wiSayPrompt();
+  }, 300);
+}
+
+/**
+ * Touch/click on the picture: the topmost tappable thing under the finger
+ * (a callout badge or a drawn part). Taps on plain background are ignored.
+ * @param {PointerEvent} e
+ */
+function wiPointer(e) {
+  if (inputLocked || !wiState) return;
+  const el = document.elementFromPoint(e.clientX, e.clientY);
+  const hit = el && el.closest && el.closest('.wi-badge, .wi-part');
+  if (!hit || !wiState.stage.contains(hit)) return;
+  e.preventDefault();
+  wiPick(hit.dataset.part);
+}
+
+/**
+ * Keys in a Where Is It? picture round: 1-4 pick a numbered thing, Space
+ * repeats the question.
+ * @param {string} key
+ */
+function handleWhereisKey(key) {
+  if (!wiState) return;
+  if (key === ' ') { wiSayPrompt(); return; }
+  const n = parseInt(key);
+  if (n >= 1 && n <= wiState.numbered.length) wiPick(wiState.numbered[n - 1].id);
+}
+
+/** Sprinkles a few sparkles at a point on the stage (percent coordinates). */
+function wiSparkle(stage, left, top) {
+  ['✨', '⭐', '✨', '💫'].forEach((ch, i) => {
+    const sp = document.createElement('span');
+    sp.className = 'wi-sparkle';
+    sp.textContent = ch;
+    sp.style.left = left + '%';
+    sp.style.top = top + '%';
+    const ang = (i / 4) * Math.PI * 2 + 0.4;
+    sp.style.setProperty('--dx', (Math.cos(ang) * 46).toFixed(0) + 'px');
+    sp.style.setProperty('--dy', (Math.sin(ang) * 46).toFixed(0) + 'px');
+    stage.appendChild(sp);
+    setTimeout(() => sp.remove(), 1200);
+  });
+}
+
+/**
+ * Checks a picked thing. Right: it glows and sparkles, a star is earned,
+ * and the child hears something to do ("Touch your nose!") or a fact.
+ * Wrong: it wiggles and is named ("That's the ear! Where is the nose?").
+ * @param {string} id
+ */
+function wiPick(id) {
+  if (inputLocked || !wiState) return;
+  const st = wiState;
+  const item = st.items.find(it => it.id === id);
+  if (!item) return;
+  const parts = st.stage.querySelectorAll(`.wi-part[data-part="${id}"]`);
+  const badge = st.stage.querySelector(`.wi-badge[data-part="${id}"]`);
+  const keycap = badge && badge.querySelector('.keycap');
+  if (keycap) {
+    keycap.classList.add('pressed-anim');
+    setTimeout(() => keycap.classList.remove('pressed-anim'), 150);
+  }
+
+  if (id === st.target.id) {
+    inputLocked = true;
+    parts.forEach(p => p.classList.add('wi-yes'));
+    if (badge) badge.classList.add('wi-badge-yes');
+    st.stage.classList.add('wi-happy');
+    const dy = (st.kind === 'body' || st.kind === 'clothes') ? WI_KID_DY : 0;
+    const pt = item.a || item.b;
+    wiSparkle(st.stage, pt[0] / st.w * 100, (pt[1] + dy) / st.h * 100);
+    Audio_.correct();
+    showCelebration();
+    earnStar();
+    setTimeout(() => Audio_.speak(wiYesSpeech(item)), 400);
+    setTimeout(() => {
+      Audio_.celebration();
+      if (stars < MAX_STARS) {
+        setTimeout(() => {
+          if (currentGame === 'whereis' && wiState === st) {
+            inputLocked = false;
+            nextRound();
+          }
+        }, 2300);
+      }
+    }, 900);
+  } else {
+    if (st.oops[id]) return; // ignore rapid repeat taps on the same thing
+    st.oops[id] = true;
+    parts.forEach(p => p.classList.add('wi-no'));
+    if (badge) badge.classList.add('wi-badge-no');
+    Audio_.wrong();
+    resetStreak();
+    setTimeout(() => Audio_.speak(wiThatIs(item) + ' ' + wiWhere(st.target)), 300);
+    setTimeout(() => {
+      st.oops[id] = false;
+      parts.forEach(p => p.classList.remove('wi-no'));
+      if (badge) badge.classList.remove('wi-badge-no');
+    }, 900);
+  }
+}
+
+/** Ends a Where Is It? session (called from goHome). */
+function wiEndSession() {
+  wiState = null;
+}
+
+/**
+ * Level 5 — What Is It For? A riddle ("What do we see with?") and four
+ * picture choices from the body, clothes and home.
+ */
+function wiRiddleRound() {
+  const r = wiAny(WI_RIDDLES);
+  const answer = WI_THINGS[r.ans];
+  const avoid = r.avoid || [];
+  const others = shuffle(Object.keys(WI_THINGS).filter(k => k !== r.ans && !avoid.includes(k))).slice(0, 3).map(k => WI_THINGS[k]);
+  const options = shuffle([answer, ...others]);
+  const correctIdx = options.indexOf(answer);
+  const q = lang === 'pt' ? r.ptQ : r.q;
+
+  promptEmoji.textContent = '🤔';
+  promptText.textContent = q;
+  extraArea.innerHTML = '';
+  activeKeyMap = {};
+  choicesEl.className = 'choices';
+  choicesEl.innerHTML = '';
+  options.forEach((opt, i) => {
+    const keyNum = String(i + 1);
+    const btn = document.createElement('button');
+    btn.className = 'choice-btn';
+    btn.dataset.key = keyNum;
+    btn.innerHTML = '<span class="choice-visual">' + opt.emoji + '</span>' + bilingualLabel(opt.en, opt.pt) +
+      '<span class="choice-keycap">' + keycapHTML(keyNum) + '</span>';
+    btn.addEventListener('click', () => handleAnswer(i, correctIdx));
+    choicesEl.appendChild(btn);
+    activeKeyMap[keyNum] = i;
+  });
+  correctKey = String(correctIdx + 1);
+  setKeyHint(q);
+  setTimeout(() => Audio_.speak(q), 300);
+}

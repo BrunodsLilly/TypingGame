@@ -103,6 +103,7 @@ const I18N = {
         pzHint: 'Tap the piece that fits, or press 1-%d!',
         pzYay: ['Yes!', 'It fits!', 'Click!', 'Great!', 'Perfect!', 'You got it!'],
         pzOops: ['Hmm, that piece goes somewhere else. Try another!', 'Not that one! Try again!'],
+        wiHint: 'Touch it, or press 1-4!',
         pgTitle: 'My Progress',
         pgPlays: 'Games',
         pgCorrect: 'Stars',
@@ -118,7 +119,8 @@ const I18N = {
         homeTips: [
             'Press a key to play!',
             'Press S to see your progress!',
-            '22 games to explore!',
+            '23 games to explore!',
+            'Where is your nose? Where are your toes?',
             'Build a picture puzzle!',
             'Pop the balloons!',
             'Visit Old MacDonald\'s farm!',
@@ -140,6 +142,7 @@ const I18N = {
             rhymes: 'Rhymes', memory: 'Memory', opposites: 'Opposites', reading: 'Reading', geometry: 'Geometry',
             korean: 'Korean', numberfun: 'More & Less', takeaway: 'Take Away', fixword: 'Fix the Word',
             portuguese: 'Portuguese', wordsearch: 'Word Search', farm: 'Old MacDonald', balloons: 'Balloon Pop', puzzle: 'Puzzles',
+            whereis: 'Where Is It?',
         },
     },
     pt: {
@@ -231,6 +234,7 @@ const I18N = {
         pzHint: 'Toque na pe\u00E7a que encaixa, ou aperte 1-%d!',
         pzYay: ['Isso!', 'Encaixou!', 'Clique!', 'Muito bem!', 'Perfeito!', 'Acertou!'],
         pzOops: ['Hmm, essa pe\u00E7a vai em outro lugar. Tente outra!', 'Essa n\u00E3o! Tente de novo!'],
+        wiHint: 'Toque, ou aperte 1-4!',
         pgTitle: 'Meu Progresso',
         pgPlays: 'Jogos',
         pgCorrect: 'Estrelas',
@@ -246,7 +250,8 @@ const I18N = {
         homeTips: [
             'Aperte uma tecla para jogar!',
             'Aperte S para ver seu progresso!',
-            '22 jogos para explorar!',
+            '23 jogos para explorar!',
+            'Cadê o nariz? Cadê o pé?',
             'Monte um quebra-cabe\u00E7a!',
             'Estoure os bal\u00F5es!',
             'Visite a fazenda do Seu Lobato!',
@@ -268,6 +273,7 @@ const I18N = {
             rhymes: 'Rimas', memory: 'Mem\u00F3ria', opposites: 'Opostos', reading: 'Leitura', geometry: 'Geometria',
             korean: 'Coreano', numberfun: 'Mais e Menos', takeaway: 'Tirar', fixword: 'Consertar',
             portuguese: 'Português', wordsearch: 'Caça-Palavras', farm: 'Fazenda', balloons: 'Balões', puzzle: 'Quebra-Cabeça',
+            whereis: 'Cadê?',
         },
     }
 };

@@ -182,6 +182,13 @@ const GAME_LEVELS = {
         { name: 'Nine Pieces', ptName: 'Nove Peças', desc: '9 pieces, faint guide', ptDesc: '9 peças, guia clarinho', emoji: '🔍' },
         { name: 'Twelve Pieces', ptName: 'Doze Peças', desc: '12 pieces, no guide!', ptDesc: '12 peças, sem guia!', emoji: '🏆' },
     ],
+    whereis: [
+        { name: 'My Face', ptName: 'Meu Rosto', desc: 'Nose, eyes, ears…', ptDesc: 'Nariz, olhos, orelhas…', emoji: '😊' },
+        { name: 'My Body', ptName: 'Meu Corpo', desc: 'Head, shoulders, knees & toes', ptDesc: 'Cabeça, ombro, joelho e pé', emoji: '🙆' },
+        { name: 'Get Dressed', ptName: 'Roupas', desc: 'Hats, shirts, shoes…', ptDesc: 'Chapéu, camiseta, sapato…', emoji: '👕' },
+        { name: 'My Room', ptName: 'Meu Quarto', desc: 'Bed, lamp, door…', ptDesc: 'Cama, abajur, porta…', emoji: '🛏️' },
+        { name: 'What Is It For?', ptName: 'Pra Que Serve?', desc: 'What do we see with?', ptDesc: 'Com o que a gente vê?', emoji: '🤔' },
+    ],
 };
 
 /**
@@ -243,6 +250,7 @@ function goHome() {
     if (typeof farmEndSession === 'function') farmEndSession();
     if (typeof balloonEndSession === 'function') balloonEndSession();
     if (typeof pzEndSession === 'function') pzEndSession();
+    if (typeof wiEndSession === 'function') wiEndSession();
     updateHomeLevelBadges();
     startHomeTips();
 }
@@ -361,6 +369,7 @@ const GAME_TINTS = {
     rhymes: '#3dc1d3', memory: '#fd79a8', opposites: '#5DADE2', reading: '#e17055', geometry: '#E8A0BF', korean: '#C0392B',
     numberfun: '#6c5ce7', takeaway: '#16a085', fixword: '#a29bfe', portuguese: '#009c3b',
     wordsearch: '#a3cb38', farm: '#d35400', balloons: '#ff4757', puzzle: '#0984e3',
+    whereis: '#ff7f50',
 };
 
 function startGame(game) {
@@ -539,6 +548,9 @@ function describeRound() {
     }
     if (currentGame === 'balloons' && typeof balloonState !== 'undefined' && balloonState) {
         return { label: balloonColorPhrase(balloonState.target), emoji: '🎈' };
+    }
+    if (currentGame === 'whereis' && typeof wiState !== 'undefined' && wiState) {
+        return { label: wiWord(wiState.target), emoji: GAME_LEVELS.whereis[wiState.level].emoji };
     }
     if (currentGame === 'puzzle' && typeof pzState !== 'undefined' && pzState) {
         return { label: lang === 'pt' ? pzState.def.pt : pzState.def.name, emoji: pzState.def.emoji };
@@ -737,6 +749,7 @@ function dispatchRound() {
         case 'farm':      farmRound();      break;
         case 'balloons':  balloonsRound();  break;
         case 'puzzle':    puzzleRound();    break;
+        case 'whereis':   whereisRound();   break;
     }
 }
 
@@ -756,7 +769,7 @@ document.addEventListener('keydown', (e) => {
             openProgressScreen();
             return;
         }
-        const gameMap = { '1': 'colors', '2': 'shapes', '3': 'count', '4': 'letters', '5': 'animals', '6': 'math', '7': 'words', '8': 'patterns', '9': 'rhymes', '0': 'memory', 'e': 'opposites', 'r': 'reading', 'g': 'geometry', 'k': 'korean', 'n': 'numberfun', 't': 'takeaway', 'f': 'fixword', 'p': 'portuguese', 'w': 'wordsearch', 'm': 'farm', 'b': 'balloons', 'j': 'puzzle' };
+        const gameMap = { '1': 'colors', '2': 'shapes', '3': 'count', '4': 'letters', '5': 'animals', '6': 'math', '7': 'words', '8': 'patterns', '9': 'rhymes', '0': 'memory', 'e': 'opposites', 'r': 'reading', 'g': 'geometry', 'k': 'korean', 'n': 'numberfun', 't': 'takeaway', 'f': 'fixword', 'p': 'portuguese', 'w': 'wordsearch', 'm': 'farm', 'b': 'balloons', 'j': 'puzzle', 'i': 'whereis' };
         if (gameMap[key]) {
             // Visual feedback on the card
             const card = document.querySelector(`.game-card[data-key="${key}"]`);
@@ -872,6 +885,16 @@ document.addEventListener('keydown', (e) => {
         if (/^[1-9 ]$/.test(key)) {
             e.preventDefault();
             handleBalloonKey(key);
+        }
+        return;
+    }
+
+    // Where Is It? pictures: number keys pick a numbered thing, Space repeats
+    // the question (the riddle level uses the choice buttons below instead)
+    if (currentGame === 'whereis' && typeof wiState !== 'undefined' && wiState) {
+        if (/^[1-4 ]$/.test(key)) {
+            e.preventDefault();
+            handleWhereisKey(key);
         }
         return;
     }
