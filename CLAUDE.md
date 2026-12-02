@@ -16,6 +16,16 @@ npx http-server -p 8766 -c-1
 
 There are no tests, linter, or CI pipeline.
 
+## Offline / iOS Install (PWA)
+
+The game is an installable, offline-capable web app. Host it over HTTPS (e.g. GitHub Pages), open it in Safari, Share → Add to Home Screen, and launch it once while online; after that it runs in airplane mode.
+
+- At install, `sw.js` reads `index.html` and saves every script, stylesheet, manifest and icon it links to, so new games are picked up automatically. Only assets loaded from JS/CSS (images, sounds) need adding to `EXTRA_FILES` in `sw.js`.
+- Same-origin requests are network-first; if the network fails or takes over 3s the saved copy is used (with nothing saved, it keeps waiting for the network). Reloading offline serves the saved `index.html`. Deploys show up without bumping a cache version.
+- Offline support only reaches devices from the branch GitHub Pages deploys (normally `main`).
+- Wikipedia photos (Korean/Portuguese) are saved the first time they load. The summary JSON is saved only after its thumbnail image is, so offline the game gets either a working photo or no URL (emoji fallback), never a broken image.
+- Service workers only run on HTTPS or `localhost`/`127.0.0.1`.
+
 ## File Structure
 
 ```
@@ -47,6 +57,9 @@ TypingGame/
     pigs.js             Three Little Pigs (key H) — self-contained: data, i18n strings, levels, round
     progress.js         Progress IIFE (localStorage stats + mistake log) + Progress screen
     screentime.js       ScreenTime IIFE — daily play limit (localStorage config + usage), gentle lock screen, grown-ups panel
+  img/icons/            App icons (home screen / manifest)
+  manifest.json         Web app manifest (installable PWA)
+  sw.js                 Service worker — offline support
   CLAUDE.md             This file
 ```
 
