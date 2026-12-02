@@ -1,6 +1,6 @@
 {
   "name": "Little Learners",
-  "short_name": "Kiddo's Games",
+  "short_name": "Little Learners",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
