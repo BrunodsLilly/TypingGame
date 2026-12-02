@@ -1,50 +1,62 @@
-/* Offline support for Lua's Learning Adventure.
+/* Offline support for Lua and Sora's Learning Adventure.
  *
- * - App files (APP_FILES) are saved on install so the game runs with no
- *   network, e.g. in airplane mode. While online, the network copy is
- *   preferred (with a short timeout) so edits show up without bumping a
- *   version; offline, the saved copy is used.
+ * - On install, every stylesheet, script, manifest and icon that index.html
+ *   links to is saved, plus EXTRA_FILES (assets only referenced from JS).
+ *   The list comes from index.html itself, so new games are picked up with
+ *   no edits here. Anything else the game loads while online is saved too.
+ * - While online the network copy is preferred (with a short timeout) so
+ *   deploys show up without bumping a version; offline the saved copy is
+ *   used, including when the page is reloaded.
  * - Wikipedia photos used by the Korean/Portuguese games are saved the first
  *   time they load. A photo's lookup result is stored only AFTER its image
  *   is stored, so offline the game never gets a photo URL it cannot show
  *   (it falls back to the emoji instead of a broken image).
  *
- * When adding a new JS/CSS/image file to the game, add it to APP_FILES.
+ * Add a file to EXTRA_FILES only if it is loaded from JS/CSS (an image,
+ * sound, ...) rather than linked from index.html.
  */
 
-const APP_CACHE = 'lua-app-v1';
+const APP_CACHE = 'lua-app-v2';
 const PHOTO_CACHE = 'lua-photos-v1';
 const NETWORK_TIMEOUT_MS = 3000;
 
-const APP_FILES = [
-  './',
-  'index.html',
-  'manifest.json',
-  'css/styles.css',
-  'js/audio.js',
-  'js/celebration.js',
-  'js/touch-keyboard.js',
-  'js/i18n.js',
-  'js/game-engine.js',
-  'js/game-rounds.js',
-  'js/progress.js',
+const EXTRA_FILES = [
   'img/korean/daddy.jpg',
   'img/korean/hungry.jpg',
   'img/korean/hurts.jpg',
   'img/korean/mommy.jpg',
   'img/korean/play.jpg',
-  'img/icons/apple-touch-icon.png',
-  'img/icons/icon-192.png',
   'img/icons/icon-512.png',
 ];
 
 self.addEventListener('install', event => {
-  event.waitUntil(
-    caches.open(APP_CACHE)
-      .then(cache => cache.addAll(APP_FILES.map(f => new Request(f, { cache: 'reload' }))))
-      .then(() => self.skipWaiting())
-  );
+  event.waitUntil(precache().then(() => self.skipWaiting()));
 });
+
+/** Save index.html and everything it links to. Files index.html links to
+ * must all succeed (otherwise the old, working copy is kept); extras are
+ * best-effort so one missing image can never block offline support. */
+async function precache() {
+  const cache = await caches.open(APP_CACHE);
+  const fresh = url => fetch(new Request(url, { cache: 'reload' })).then(res => {
+    if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
+    return res;
+  });
+
+  const indexRes = await fresh('index.html');
+  const html = await indexRes.clone().text();
+  const linked = new Set();
+  for (const m of html.matchAll(/<(?:script|link)\b[^>]*?\b(?:src|href)\s*=\s*["']([^"'#?]+)/gi)) {
+    const url = new URL(m[1], self.registration.scope);
+    if (url.origin === self.location.origin) linked.add(url.href);
+  }
+
+  await Promise.all([...linked].map(async url => cache.put(url, await fresh(url))));
+  await Promise.all(EXTRA_FILES.map(f =>
+    fresh(f).then(res => cache.put(f, res)).catch(() => {})));
+  await cache.put('index.html', indexRes.clone());
+  await cache.put('./', indexRes);
+}
 
 self.addEventListener('activate', event => {
   const keep = [APP_CACHE, PHOTO_CACHE];
@@ -69,21 +81,26 @@ self.addEventListener('fetch', event => {
   }
 });
 
-/** Network first (with timeout) so updates arrive; saved copy when offline. */
+/** Network first so updates arrive; the saved copy if the network fails or
+ * is slower than NETWORK_TIMEOUT_MS (e.g. airplane mode, plane Wi-Fi). With
+ * no saved copy, keep waiting for the network. Navigations (opening or
+ * reloading the game) fall back to the saved index.html. */
 async function appFile(req) {
   const cache = await caches.open(APP_CACHE);
-  try {
-    const res = await withTimeout(fetch(req), NETWORK_TIMEOUT_MS);
+  const network = fetch(req).then(res => {
     if (res.ok) cache.put(req, res.clone());
     return res;
+  });
+  network.catch(() => {}); // a late failure after serving the saved copy is fine
+  const saved = () => cache.match(req, { ignoreSearch: true })
+    .then(hit => hit || (req.mode === 'navigate' ? cache.match('index.html') : undefined));
+
+  try {
+    return await withTimeout(network, NETWORK_TIMEOUT_MS);
   } catch {
-    const saved = await cache.match(req, { ignoreSearch: true });
-    if (saved) return saved;
-    if (req.mode === 'navigate') {
-      const shell = await cache.match('index.html');
-      if (shell) return shell;
-    }
-    return Response.error();
+    const hit = await saved();
+    if (hit) return hit;
+    try { return await network; } catch { return Response.error(); }
   }
 }
 

@@ -1,6 +1,6 @@
 {
-  "name": "Lua's Learning Adventure",
-  "short_name": "Lua's Games",
+  "name": "Lua and Sora's Learning Adventure",
+  "short_name": "Lua & Sora",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
