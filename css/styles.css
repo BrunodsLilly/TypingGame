@@ -2505,6 +2505,7 @@ body.piano-on .game-screen .prompt-area { margin: 0 0 6px; }
     -webkit-touch-callout: none;
 }
 .pn-fall {
+    position: relative;
     height: 46px;
     display: flex;
     align-items: center;
@@ -2592,6 +2593,39 @@ body.piano-on .game-screen .prompt-area { margin: 0 0 6px; }
     from { box-shadow: 0 0 0 3px #ffeaa7, 0 0 10px 2px #ffeaa7; }
     to { box-shadow: 0 0 0 5px #ffeaa7, 0 0 30px 10px #ffeaa7; }
 }
+/* Keycaps for the computer keyboard: hidden until a key has been pressed */
+.pn-cap {
+    display: none;
+    position: absolute;
+    top: 8px;
+    left: 50%;
+    transform: translateX(-50%);
+    min-width: 1.7em;
+    padding: 1px 5px;
+    border-radius: 6px;
+    background: #fff;
+    color: #2d3436;
+    border: 1px solid rgba(0,0,0,0.25);
+    box-shadow: 0 2px 0 rgba(0,0,0,0.25);
+    font: 800 clamp(0.62rem, 1.4vw, 0.85rem)/1.3 system-ui, sans-serif;
+    text-align: center;
+    white-space: nowrap;
+    pointer-events: none;
+}
+.pn-black .pn-cap { top: auto; bottom: 8px; font-size: clamp(0.5rem, 1.1vw, 0.72rem); padding: 1px 3px; }
+body.pn-kbd .pn-cap { display: block; }
+/* Keyboard guide on the piano's case (devices with a keyboard only) */
+.pn-kbd-hint {
+    display: none;
+    position: absolute;
+    right: 18px;
+    font: 800 0.85rem/1 system-ui, sans-serif;
+    color: #f6d58e;
+    opacity: 0.8;
+    white-space: nowrap;
+}
+@media (any-pointer: fine) and (min-width: 700px) { .pn-kbd-hint { display: block; } }
+@media (min-width: 700px) { body.pn-kbd .pn-kbd-hint { display: block; } }
 .pn-key.pn-good .pn-label { animation: pnPopLabel 0.35s ease-out; }
 .pn-key.pn-oops { animation: pnWiggle 0.4s ease-in-out; }
 .pn-key.pn-target.pn-nudge { animation: pnWiggle 0.4s ease-in-out, pnGlow 0.8s ease-in-out infinite alternate; }

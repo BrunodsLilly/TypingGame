@@ -3,10 +3,13 @@
 // ============================================
 //
 // A big rainbow piano (C4 to C5 plus the five black keys) sits docked at
-// the bottom of the screen. It is TOUCH ONLY: there is no keyboard
-// mapping, because the whole point is pressing the piano's own keys.
-// Several fingers can play at once (chords), and in free play a finger can
-// slide along the keys for a glissando.
+// the bottom of the screen. It is built for touch: several fingers can play
+// at once (chords), and in free play a finger can slide along the keys for
+// a glissando. A computer keyboard plays it too: the letter keys C D E F G
+// A B play those notes, Shift makes a note sharp and Option/Alt makes it
+// flat (Shift+B = B♯ = high C). Keycaps appear on the keys after the first
+// key press, so touch-only players never see them; a short guide on the
+// piano's case shows on devices with a mouse or trackpad.
 //
 // Four levels:
 //   1. Follow the Lights — pick a song; the next key glows and a star bounces over it
@@ -45,9 +48,21 @@ const PN_BLACK = [
   { id: 'A#4', after: 5, name: 'B♭', pt: 'Si♭' },
 ];
 
+/** Keycap shown on each key once the computer keyboard has been used. */
+const PN_CAPS = {
+  C4: 'C', D4: 'D', E4: 'E', F4: 'F', G4: 'G', A4: 'A', B4: 'B', C5: '⇧B',
+  'C#4': '⇧C', 'D#4': '⇧D', 'F#4': '⇧F', 'G#4': '⇧G', 'A#4': '⇧A',
+};
+
+/** Semitones above middle C for each letter key. */
+const PN_LETTER_STEP = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+
+/** Every key on the piano, low to high (index = semitones above middle C). */
+const PN_CHROMATIC = ['C4', 'C#4', 'D4', 'D#4', 'E4', 'F4', 'F#4', 'G4', 'G#4', 'A4', 'A#4', 'B4', 'C5'];
+
 /** Frequency (Hz) of every key, equal temperament from middle C. */
 const PN_FREQ = {};
-['C4', 'C#4', 'D4', 'D#4', 'E4', 'F4', 'F#4', 'G4', 'G#4', 'A4', 'A#4', 'B4', 'C5']
+PN_CHROMATIC
   .forEach((id, i) => { PN_FREQ[id] = 261.6256 * Math.pow(2, i / 12); });
 
 /** Instrument choices (saved in localStorage as `pianoInstrument`). */
@@ -259,13 +274,16 @@ function pnPianoHTML() {
   let keys = '';
   PN_WHITE.forEach(k => {
     keys += `<div class="pn-key pn-white" data-note="${k.id}" style="--kc:${k.color};--kc-soft:${k.soft}">` +
+      `<span class="pn-cap">${PN_CAPS[k.id]}</span>` +
       `<span class="pn-label">${lang === 'pt' ? k.pt : k.name}</span></div>`;
   });
   PN_BLACK.forEach(k => {
-    keys += `<div class="pn-key pn-black" data-note="${k.id}" style="--b:${k.after + 1}"></div>`;
+    keys += `<div class="pn-key pn-black" data-note="${k.id}" style="--b:${k.after + 1}">` +
+      `<span class="pn-cap">${PN_CAPS[k.id]}</span></div>`;
   });
   return `<div class="pn-dock"><div class="pn-case" id="pn-case">
-    <div class="pn-fall"><span class="pn-plate">🎹 ${Kids.names().length ? Kids.fill(t('pnPlateNamed')) : t('pnPlate')}</span></div>
+    <div class="pn-fall"><span class="pn-plate">🎹 ${Kids.names().length ? Kids.fill(t('pnPlateNamed')) : t('pnPlate')}</span>
+      <span class="pn-kbd-hint" title="${t('pnKbdHint')}">⌨️ ${t('pnKbdShort')}</span></div>
     <div class="pn-keys" id="pn-keys">${keys}<div class="pn-pointer" id="pn-pointer">⭐</div></div>
   </div></div>`;
 }
@@ -301,6 +319,7 @@ function pianoRound() {
     song: null, notes: [], pos: 0,
     chunk: 0, revealed: -1,
     demo: null, timers: new Set(), pointers: new Map(),
+    held: new Map(), // keyboard code → key element held down
     lastNudge: 0, starsShown: 0,
   };
   document.body.classList.add('piano-on');
@@ -640,6 +659,62 @@ function pnPress(key, fresh) {
   pnFloat(id);
   if (fresh && st.mode === 'play' && st.phase === 'turn') pnJudge(id, key);
 }
+
+// ── Computer keyboard input ────────────────────────────────────────
+
+/**
+ * The piano key a keyboard event plays, or null. Uses `e.code` (the
+ * physical key), so it works whatever Shift or Option do to `e.key`
+ * (Option+E is a dead key on a Mac). Shift = sharp, Option/Alt = flat;
+ * both together cancel out. E♯ = F, B♯ = high C, F♭ = E; C♭ is below the
+ * piano and plays nothing.
+ */
+function pnNoteForKey(e) {
+  const m = /^Key([A-G])$/.exec(e.code);
+  if (!m) return null;
+  const step = PN_LETTER_STEP[m[1]] + (e.shiftKey ? 1 : 0) - (e.altKey ? 1 : 0);
+  return PN_CHROMATIC[step] || null;
+}
+
+/**
+ * Keydown while the piano is on (called by the master keydown handler).
+ * Each physical key plays once per press (auto-repeat is ignored) and its
+ * piano key stays down until it is released, so chords work too.
+ */
+function pnKeyDown(e) {
+  const st = pnState;
+  if (!st || e.ctrlKey || e.metaKey) return; // leave browser shortcuts alone
+  let id = pnNoteForKey(e);
+  if (!id) return;
+  e.preventDefault();
+  if (e.repeat) return;
+  document.body.classList.add('pn-kbd');
+  // A plain C also counts as high C when that is the song's next note
+  if (id === 'C4' && st.mode === 'play' && st.phase === 'turn' && st.notes[st.pos] && st.notes[st.pos].note === 'C5') id = 'C5';
+  const key = st.keys.querySelector(`.pn-key[data-note="${id}"]`);
+  if (!key) return;
+  const prev = st.held.get(e.code);
+  if (prev) prev.classList.remove('pn-down');
+  st.held.set(e.code, key);
+  pnPress(key, true);
+}
+
+/** Lets a key go when its keyboard key is released. */
+document.addEventListener('keyup', e => {
+  const st = pnState;
+  if (!st) return;
+  const key = st.held.get(e.code);
+  if (key) key.classList.remove('pn-down');
+  st.held.delete(e.code);
+});
+
+/** Switching windows mid-press never leaves a key stuck down. */
+window.addEventListener('blur', () => {
+  const st = pnState;
+  if (!st) return;
+  st.held.forEach(key => key.classList.remove('pn-down'));
+  st.held.clear();
+});
 
 /** A music note floats up from a key. */
 function pnFloat(id) {

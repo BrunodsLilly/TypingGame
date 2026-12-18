@@ -947,8 +947,11 @@ document.addEventListener('keydown', (e) => {
 
     if (inputLocked) return;
 
-    // Piano is touch-only — only Escape (above) works from the keyboard
-    if (currentGame === 'piano') return;
+    // Piano: letter keys C-B play notes, Shift = sharp, Option/Alt = flat
+    if (currentGame === 'piano') {
+        pnKeyDown(e);
+        return;
+    }
 
     // Words mode: pick phase uses Space + number keys, spelling phase uses letters
     if (currentGame === 'words') {
