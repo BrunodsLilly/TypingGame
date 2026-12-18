@@ -7,7 +7,7 @@
 //   llScreenTimeConfig   {"dailyMinutes":30,"warnMinutes":2,"parentName":"Dada"}
 //       dailyMinutes  minutes of play per day; 0 = no limit (default 30)
 //       warnMinutes   a soft heads-up this many minutes before time is up; 0 = off (default 2)
-//       parentName    who the kind messages send Kiddo to talk to (default "Dada")
+//       parentName    who the kind messages send the child to talk to (default "Dada")
 //     Written with the defaults on first run, so it can be edited by hand
 //     (DevTools → Application → Local Storage). It is re-read every second,
 //     so edits apply without a reload. Bad or missing fields fall back to
@@ -34,7 +34,7 @@
 // always be edited).
 
 Object.assign(I18N.en, {
-  stLockTitle: 'All done for today, Kiddo!',
+  stLockTitle: 'All done for today, {kids}!',
   stLockMsgs: [
     'You played so well! Time to rest our eyes.',
     'Go give {dada} a big, big hug!',
@@ -43,7 +43,7 @@ Object.assign(I18N.en, {
     'The games are sleepy now. They will be here tomorrow!',
     'How about reading a book or playing outside with {dada}?',
   ],
-  stWarn: 'Almost time to rest, Kiddo! Just a little more play.',
+  stWarn: 'Almost time to rest, {kids}! Just a little more play.',
   stHold: 'Grown-ups: hold to open',
   stGrownups: 'Grown-ups',
   stPlayedToday: 'Played today',
@@ -54,10 +54,13 @@ Object.assign(I18N.en, {
   stReset: "Reset today's time",
   stLimitOff: 'Turn limit off',
   stLimitOn: 'Turn limit on',
+  stNames: "Children's names",
+  stNamesNone: 'Add names',
+  stNamesAsk: "Children's names, separated by commas (they stay on this device only):",
   stDone: 'Done',
 });
 Object.assign(I18N.pt, {
-  stLockTitle: 'Acabou por hoje, Kiddo!',
+  stLockTitle: 'Acabou por hoje, {kids}!',
   stLockMsgs: [
     'Você jogou tão bem! Hora de descansar os olhinhos.',
     'Vá dar um abraço bem apertado no {dada}!',
@@ -66,7 +69,7 @@ Object.assign(I18N.pt, {
     'Os jogos estão com sono. Eles esperam por você amanhã!',
     'Que tal ler um livrinho ou brincar lá fora com o {dada}?',
   ],
-  stWarn: 'Já já é hora de descansar, Kiddo! Só mais um pouquinho de jogo.',
+  stWarn: 'Já já é hora de descansar, {kids}! Só mais um pouquinho de jogo.',
   stHold: 'Adultos: segure para abrir',
   stGrownups: 'Adultos',
   stPlayedToday: 'Jogou hoje',
@@ -77,6 +80,9 @@ Object.assign(I18N.pt, {
   stReset: 'Zerar o tempo de hoje',
   stLimitOff: 'Desligar o limite',
   stLimitOn: 'Ligar o limite',
+  stNames: 'Nomes das crianças',
+  stNamesNone: 'Adicionar nomes',
+  stNamesAsk: 'Nomes das crianças, separados por vírgulas (ficam só neste aparelho):',
   stDone: 'Pronto',
 });
 
@@ -253,8 +259,8 @@ const ScreenTime = (() => {
     // Helpers
     // ------------------------------------------------------------
 
-    /** Fills the {dada} placeholder with the configured name. */
-    function fill(s) { return String(s).replace(/\{dada\}/g, config.parentName); }
+    /** Fills {dada} with the configured name and {kids} with the children's names. */
+    function fill(s) { return Kids.fill(String(s).replace(/\{dada\}/g, config.parentName)); }
 
     /** Speaks softly, waiting for any current prompt to finish first. */
     function speakWhenQuiet(text, rate, tries = 8) {
@@ -406,7 +412,7 @@ const ScreenTime = (() => {
         buildLock();
         clearTimeout(outTimer);
         lockEl.classList.remove('st-out');
-        titleEl.textContent = t('stLockTitle');
+        titleEl.textContent = fill(t('stLockTitle'));
         const first = Math.floor(Math.random() * t('stLockMsgs').length);
         setMessage(first, false, true);
         lockEl.classList.add('st-on');
@@ -420,7 +426,7 @@ const ScreenTime = (() => {
 
     function speakLock() {
         spoken = true;
-        Audio_.speak(`${t('stLockTitle')} ${fill(t('stLockMsgs')[msgIdx])}`, 0.72);
+        Audio_.speak(`${fill(t('stLockTitle'))} ${fill(t('stLockMsgs')[msgIdx])}`, 0.72);
     }
 
     function unlock() {
@@ -446,7 +452,7 @@ const ScreenTime = (() => {
             toastEl.setAttribute('role', 'status');
             document.body.appendChild(toastEl);
         }
-        const text = t('stWarn');
+        const text = fill(t('stWarn'));
         toastEl.textContent = '🌙 ' + text;
         toastEl.classList.add('st-toast-on');
         clearTimeout(toastTimer);
@@ -505,10 +511,23 @@ const ScreenTime = (() => {
             <button class="st-act" data-act="toggle">${limit > 0 ? t('stLimitOff') : t('stLimitOn')}</button>
             ${limit > 0 ? `<button class="st-act" data-act="bonus">➕ ${BONUS_MIN} ${t('stMoreTime')}</button>` : ''}
             <button class="st-act" data-act="reset">↺ ${t('stReset')}</button>
+            <div class="st-panel-label">${t('stNames')}</div>
+            <button class="st-act" data-act="names">✏️ ${escapeHTML(Kids.together()) || t('stNamesNone')}</button>
             <button class="st-act st-done" data-act="close">${t('stDone')}</button>
           </div>`;
         const target = focusAct && panelEl.querySelector(`[data-act="${focusAct}"]:not([disabled])`);
         if (target) target.focus();
+    }
+
+    /** Asks for the children's names (comma-separated) and saves them on this device. */
+    function askNames() {
+        const typed = window.prompt(t('stNamesAsk'), Kids.names().join(', '));
+        if (typed === null) return;   // cancelled
+        Kids.setNames(typed.split(','));
+    }
+
+    function escapeHTML(s) {
+        return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     }
 
     function panelAction(act) {
@@ -519,6 +538,7 @@ const ScreenTime = (() => {
             case 'toggle': setConfig({ dailyMinutes: limit > 0 ? 0 : DEFAULTS.dailyMinutes }); break;
             case 'bonus': addBonus(BONUS_MIN); break;
             case 'reset': resetToday(); break;
+            case 'names': askNames(); break;
             case 'close': closePanel(); return;
         }
         if (panelOpen) renderPanel(act);

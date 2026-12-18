@@ -2,8 +2,8 @@
 // LITTLE DUCKS — splash the ducklings into the pond and count them
 // ============================================
 //
-// A toddler game made for Baby (a toddler, loves ducks, learning to
-// count). Mama duck swims on a sunny pond and her ducklings wait on the
+// A toddler game for the youngest players, who love ducks and are
+// learning to count. Mama duck swims on a sunny pond and her ducklings wait on the
 // bank. Every tap (or any key) sends one duckling hopping into the water:
 // SPLASH, a quack, and it is counted out loud — "One!", "Two!", "Three!" —
 // while a big numeral pops up, the duckling gets its number, and the
@@ -22,14 +22,11 @@
 // engine's seeded Math.random window), so Progress-screen replays rebuild it
 // exactly.
 
-/** Who the game is for: her name is spoken in the prompts. */
-const DUCK_NAME = 'Baby';
-
 // ── Strings ──
 
 Object.assign(I18N.en, {
-  duckPrompt: `Count the ducks, ${DUCK_NAME}!`,
-  duckStart: `Quack quack! Let's count the ducks, ${DUCK_NAME}!`,
+  duckPrompt: `Count the ducks, {kids}!`,
+  duckStart: `Quack quack! Let's count the ducks, {kids}!`,
   duckTotalOne: 'One little duck!',
   duckTotalMany: '%s little ducks!',
   duckQuackWord: 'Quack',
@@ -40,8 +37,8 @@ Object.assign(I18N.en, {
   duckHint3: 'Tap a bush or press 1-%d · Space = say it again',
 });
 Object.assign(I18N.pt, {
-  duckPrompt: `Conte os patinhos, ${DUCK_NAME}!`,
-  duckStart: `Quá quá! Vamos contar os patinhos, ${DUCK_NAME}!`,
+  duckPrompt: `Conte os patinhos, {kids}!`,
+  duckStart: `Quá quá! Vamos contar os patinhos, {kids}!`,
   duckTotalOne: 'Um patinho!',
   duckTotalMany: '%s patinhos!',
   duckQuackWord: 'Quá',
@@ -538,7 +535,7 @@ function duckOpeningTune() {
     duckLater(() => {
       if (st.touched || st.phase !== 'ready' || duckTalking()) return;
       if (st.level === 2) duckAsk();
-      else duckSay(t('duckStart'));
+      else duckSay(Kids.fill(t('duckStart')));
     }, secs * 1000 + 150);
   }, 250);
 }
@@ -561,7 +558,7 @@ function duckRenderPrompt() {
   let text;
   if (st.phase === 'done') text = `🦆 ${duckTotalLine(st.n)}`;
   else if (st.level === 2) text = `🙈 ${t('duckWhere')}`;
-  else text = `🦆 ${t('duckPrompt')}`;
+  else text = `🦆 ${Kids.fill(t('duckPrompt'))}`;
   promptEmoji.textContent = '';
   promptText.innerHTML = `<span class="duck-prompt">${text}</span> <button class="farm-say duck-say" aria-label="say again">🔊</button>`;
   promptText.querySelector('.duck-say').addEventListener('click', duckSayPrompt);
@@ -574,7 +571,7 @@ function duckSayPrompt() {
   if (!st || st.phase !== 'ready' || duckTalking()) return;
   st.touched = true;
   if (st.level === 2) duckAsk();
-  else duckSay(t('duckStart'));
+  else duckSay(Kids.fill(t('duckStart')));
 }
 
 /** Peekaboo Ducks: asks where the ducks are, out loud. */
@@ -592,7 +589,7 @@ function ducksRelabel() {
   duckRenderPrompt();
   if (st.phase === 'ready' && !duckTalking()) {
     if (st.level === 2) duckAsk();
-    else duckSay(t('duckStart'));
+    else duckSay(Kids.fill(t('duckStart')));
   }
 }
 

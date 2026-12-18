@@ -1245,10 +1245,18 @@ function plusMinusRound() {
  * Word data for the Words spelling game.
  * @type {Array<{word: string, emoji: string, category: string}>}
  */
+/**
+ * The children's names (set by a grown-up, see kids.js) as spelling words:
+ * letters A-Z only, 2-8 letters. Read once at load; a reload picks up changes.
+ * @type {string[]}
+ */
+const KID_WORDS = Kids.names()
+  .map(n => n.toUpperCase())
+  .filter(w => /^[A-Z]{2,8}$/.test(w));
+
 const WORDS_DATA = [
-  // Family
-  { word: 'SUN', emoji: '\uD83D\uDC67', category: 'family' },
-  { word: 'STAR', emoji: '\uD83D\uDC76', category: 'family' },
+  // Family (the children's own names come first, if a grown-up set them)
+  ...KID_WORDS.map(word => ({ word, emoji: '\uD83E\uDDD2', category: 'family' })),
   { word: 'MAMA', emoji: '\uD83D\uDC69', category: 'family' },
   { word: 'DADA', emoji: '\uD83D\uDC68', category: 'family' },
 
@@ -1461,8 +1469,8 @@ let wordCarouselIdx = 0;
  * @type {Array<{key: string, word: string, emoji: string}>}
  */
 const WORD_FAVORITES = [
-  { key: '1', word: 'SUN', emoji: '\uD83D\uDC67' },
-  { key: '2', word: 'STAR', emoji: '\uD83D\uDC76' },
+  { key: '1', word: KID_WORDS[0] || 'SUN', emoji: KID_WORDS[0] ? '\uD83E\uDDD2' : '\u2600\uFE0F' },
+  { key: '2', word: KID_WORDS[1] || 'STAR', emoji: KID_WORDS[1] ? '\uD83E\uDDD2' : '\u2B50' },
   { key: '3', word: 'MAMA', emoji: '\uD83D\uDC69' },
   { key: '4', word: 'DADA', emoji: '\uD83D\uDC68' },
   { key: '5', word: 'LOVE', emoji: '\u2764\uFE0F' },

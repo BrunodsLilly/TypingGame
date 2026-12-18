@@ -1,7 +1,7 @@
 // ============================================
 // WHEELS ON THE BUS — tap a part of the bus and sing its verse
 // ============================================
-// A toddler game (built for a toddler): a big cartoon bus drives
+// A toddler game (built for the youngest players): a big cartoon bus drives
 // along a scrolling road. Every tap and every key does something nice.
 // Tapping a part (wheels, wipers, horn, doors, lights, or a passenger in a
 // window) plays its verse: the part animates with its own sound, the line

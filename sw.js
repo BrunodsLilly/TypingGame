@@ -16,7 +16,7 @@
  * sound, ...) rather than linked from index.html.
  */
 
-const APP_CACHE = 'll-app-v2';
+const APP_CACHE = 'll-app-v3';
 const PHOTO_CACHE = 'll-photos-v1';
 const NETWORK_TIMEOUT_MS = 3000;
 

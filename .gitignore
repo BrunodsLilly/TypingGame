@@ -1,0 +1,5 @@
+# Local test output and tool settings
+/*.png
+*.log
+.playwright-mcp/
+.claude/

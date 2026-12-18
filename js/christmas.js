@@ -544,8 +544,8 @@ function xmRenderPrompt() {
   if (!st) return;
   promptEmoji.textContent = '';
   if (st.finale) {
-    promptText.innerHTML = `<span class="farm-prompt-emoji">🎅</span> ${t('xmMerryText')}`;
-    setKeyHint('🎄 ' + t('xmMerryText'));
+    promptText.innerHTML = `<span class="farm-prompt-emoji">🎅</span> ${Kids.fill(t('xmMerryText'))}`;
+    setKeyHint('🎄 ' + Kids.fill(t('xmMerryText')));
     return;
   }
   const p = st.prompt();
@@ -656,7 +656,7 @@ function xmFinale(st) {
   Audio_.melody(XM_JINGLE, 0.2, 'bell');
   Audio_.jingle();
   xmLater(st, 1700, () => Audio_.jingle());
-  xmLater(st, 900, () => Audio_.speak(t('xmMerry')));
+  xmLater(st, 900, () => Audio_.speak(Kids.fill(t('xmMerry'))));
   // The last star → the shared grand finale (and home)
   xmLater(st, 4600, () => { if (currentGame === 'xmas') earnStar(); });
 }

@@ -2,7 +2,7 @@
 // FEED THE ANIMALS — tap the food, the hungry animal chomps it up
 // ============================================
 //
-// A toddler game (built for a toddler): a hungry farm friend walks in
+// A toddler game (built for the youngest players): a hungry farm friend walks in
 // and waits with its mouth open. Tapping a food (or pressing a key) flies it
 // in an arc into the animal's mouth: chomp chomp, crunchy pops, puffed
 // cheeks, "Yum yum!" and the animal's sound. Three bites fill the tummy
